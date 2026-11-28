@@ -369,13 +369,15 @@
                 responseTimer = window.setTimeout(() => {
                     responseTimer = null;
                     setBusy(false);
-                    showHint('Android did not respond to the widget request. You can still add PharmaHex manually: long-press the home screen, open Widgets, and drag PharmaHex onto the screen.');
-                }, 6000);
+                    showHint('The Android launcher did not return a response. Check whether its Add widget confirmation opened. If it did not, add PharmaHex manually: long-press the home screen, open Widgets, and drag PharmaHex onto the screen.');
+                }, 12000);
 
                 try {
+                    // Pass a callback function rather than a string callback name.
+                    // Median registers the function and returns a one-time callback ID.
                     nativeBridge.custom({
                         action: 'pharmahexWidget.requestPin',
-                        callback: 'pharmaHexWidgetPinResult'
+                        callback: response => window.pharmaHexWidgetPinResult(response)
                     });
                 } catch (error) {
                     if (responseTimer) {
