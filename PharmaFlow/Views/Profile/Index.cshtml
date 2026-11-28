@@ -372,13 +372,18 @@
                 }, 12000);
 
                 try {
-                    // Use Median's documented median:// protocol directly.
-                    // This makes command and callback explicit URI parameters,
-                    // rather than relying on a custom-JS object payload.
-                    const bridgeUrl = 'median://nativebridge/custom'
-                        + '?command=' + encodeURIComponent('pharmahexWidget.requestPin')
-                        + '&callback=' + encodeURIComponent('pharmaHexWidgetPinResult');
-                    window.location.href = bridgeUrl;
+                    // Use the injected GoNative/Median JS Bridge library.
+                    // Its nativebridge.custom(params) helper serializes the
+                    // supplied object into the native bridge data payload.
+                    const bridge = window.median?.nativebridge || window.gonative?.nativebridge;
+                    if (!bridge || typeof bridge.custom !== 'function') {
+                        throw new Error('Median custom bridge library is unavailable.');
+                    }
+
+                    bridge.custom({
+                        command: 'pharmahexWidget.requestPin',
+                        callback: 'pharmaHexWidgetPinResult'
+                    });
                 } catch (error) {
                     if (responseTimer) {
                         window.clearTimeout(responseTimer);
