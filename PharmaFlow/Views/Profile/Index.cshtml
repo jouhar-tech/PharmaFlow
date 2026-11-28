@@ -375,8 +375,11 @@
                 try {
                     // Pass a callback function rather than a string callback name.
                     // Median registers the function and returns a one-time callback ID.
+                    // Median's documented custom-native-bridge contract uses
+                    // command + params. "action" is not the custom command field.
                     nativeBridge.custom({
-                        action: 'pharmahexWidget.requestPin',
+                        command: 'pharmahexWidget.requestPin',
+                        params: {},
                         callback: response => window.pharmaHexWidgetPinResult(response)
                     });
                 } catch (error) {
