@@ -356,10 +356,9 @@
             };
 
             button.addEventListener('click', () => {
-                const nativeBridge = window.median?.nativebridge;
-                if (!nativeBridge || typeof nativeBridge.custom !== 'function') {
+                if (!window.median && !window.gonative) {
                     setBusy(false);
-                    showHint('Add to Home screen is available in the PharmaHex Android app. Open this page in the app, then try again.');
+                    showHint('Add to Home screen is available inside the PharmaHex Android app. Open this page in the app, then try again.');
                     return;
                 }
 
@@ -373,15 +372,13 @@
                 }, 12000);
 
                 try {
-                    // Pass a callback function rather than a string callback name.
-                    // Median registers the function and returns a one-time callback ID.
-                    // Median's documented custom-native-bridge contract uses
-                    // command + params. "action" is not the custom command field.
-                    nativeBridge.custom({
-                        command: 'pharmahexWidget.requestPin',
-                        params: {},
-                        callback: response => window.pharmaHexWidgetPinResult(response)
-                    });
+                    // Use Median's documented median:// protocol directly.
+                    // This makes command and callback explicit URI parameters,
+                    // rather than relying on a custom-JS object payload.
+                    const bridgeUrl = 'median://nativebridge/custom'
+                        + '?command=' + encodeURIComponent('pharmahexWidget.requestPin')
+                        + '&callback=' + encodeURIComponent('pharmaHexWidgetPinResult');
+                    window.location.href = bridgeUrl;
                 } catch (error) {
                     if (responseTimer) {
                         window.clearTimeout(responseTimer);
