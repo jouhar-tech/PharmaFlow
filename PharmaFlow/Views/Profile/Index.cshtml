@@ -24,7 +24,14 @@
             <span>PharmaHex</span>
         </div>
         <div class="more-mobile-avatar">
-            @((Model.Username.Length > 0 ? Model.Username[0] : 'U').ToString().ToUpperInvariant())
+            @if (!string.IsNullOrWhiteSpace(Model.ProfilePhotoUrl))
+            {
+                <img src="@Model.ProfilePhotoUrl" alt="@Model.Username profile photo" />
+            }
+            else
+            {
+                @((Model.Username.Length > 0 ? Model.Username[0] : 'U').ToString().ToUpperInvariant())
+            }
         </div>
     </a>
 
