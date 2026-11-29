@@ -38,7 +38,8 @@ public sealed class ProfileController : Controller
             BusinessName = profile.BusinessName ?? string.Empty,
             Username = profile.Username,
             PhoneNumber = profile.PhoneNumber,
-            Email = profile.Email ?? string.Empty
+            Email = profile.Email ?? string.Empty,
+            ProfilePhotoUrl = profile.ProfilePhotoUrl
         });
     }
 
