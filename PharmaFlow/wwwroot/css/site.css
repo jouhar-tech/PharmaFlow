@@ -18842,3 +18842,17 @@ body.theme-dark .inventory-remove-modal .inventory-remove-cancel {
     background: #203640;
     color: #e2ebef;
 }
+
+
+/* More page profile avatar: use the same saved photo shown on the dashboard. */
+body.more-page .more-mobile-avatar {
+    overflow: hidden;
+    padding: 0;
+}
+body.more-page .more-mobile-avatar img {
+    display: block;
+    width: 100%;
+    height: 100%;
+    border-radius: 50%;
+    object-fit: cover;
+}
