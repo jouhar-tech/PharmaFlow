@@ -980,11 +980,7 @@
             if (action === "remove") {
                 state.items.delete(batchId);
             } else if (action === "minus") {
-                if (item.quantity <= 1) {
-                    state.items.delete(batchId);
-                } else {
-                    item.quantity -= 1;
-                }
+                item.quantity = Math.max(1, item.quantity - 1);
             } else if (action === "plus") {
                 if (item.quantity + 1 > item.availableQty + 0.000001) {
                     showStockFeedback(item.productName, item.availableQty);
