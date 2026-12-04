@@ -18,6 +18,7 @@ public sealed class GeneratedBillViewModel
     public decimal GstAmount { get; init; }
     public decimal TotalAmount { get; init; }
     public string PaymentMethod { get; init; } = "Cash";
+    public string? UpiQrCodeUrl { get; init; }
     public IReadOnlyList<GeneratedBillLineViewModel> Items { get; init; } = [];
 
     public string PaymentMethodIcon => PaymentMethod switch
