@@ -136,6 +136,77 @@
             }
         </section>
 
+        @if (string.Equals(paymentMethod, "UPI", StringComparison.OrdinalIgnoreCase) &&
+             !string.IsNullOrWhiteSpace(Model.UpiQrCodeUrl))
+        {
+            <section class="billing-upi-qr-action" aria-label="UPI payment QR code">
+                <button type="button"
+                        class="billing-upi-qr-trigger"
+                        id="billingOpenUpiQr"
+                        aria-haspopup="dialog"
+                        aria-controls="billingUpiQrModal">
+                    <span class="billing-upi-qr-trigger-icon" aria-hidden="true">
+                        <svg viewBox="0 0 24 24">
+                            <path d="M3.5 3.5h6v6h-6zM14.5 3.5h6v6h-6zM3.5 14.5h6v6h-6z"></path>
+                            <path d="M14.5 14.5h2v2h-2zM18.5 14.5h2M14.5 18.5v2M18.5 18.5h2v2h-2z"></path>
+                        </svg>
+                    </span>
+                    <span class="billing-upi-qr-trigger-copy">
+                        <strong>Scan QR Code</strong>
+                        <small>Show your shop's UPI payment QR</small>
+                    </span>
+                    <span class="billing-upi-qr-trigger-arrow" aria-hidden="true">›</span>
+                </button>
+            </section>
+
+            <div class="billing-upi-qr-modal" id="billingUpiQrModal" hidden>
+                <button type="button"
+                        class="billing-upi-qr-backdrop"
+                        data-upi-qr-close
+                        aria-label="Close QR code popup"></button>
+
+                <section class="billing-upi-qr-dialog"
+                         role="dialog"
+                         aria-modal="true"
+                         aria-labelledby="billingUpiQrTitle"
+                         aria-describedby="billingUpiQrDescription"
+                         tabindex="-1">
+                    <header class="billing-upi-qr-dialog-header">
+                        <div class="billing-upi-qr-dialog-icon" aria-hidden="true">
+                            <svg viewBox="0 0 24 24">
+                                <path d="M3.5 3.5h6v6h-6zM14.5 3.5h6v6h-6zM3.5 14.5h6v6h-6z"></path>
+                                <path d="M14.5 14.5h2v2h-2zM18.5 14.5h2M14.5 18.5v2M18.5 18.5h2v2h-2z"></path>
+                            </svg>
+                        </div>
+                        <div class="billing-upi-qr-dialog-heading">
+                            <h2 id="billingUpiQrTitle">Shop UPI QR Code</h2>
+                            <p id="billingUpiQrDescription">Ask the customer to scan this code using their UPI app.</p>
+                        </div>
+                        <button type="button"
+                                class="billing-upi-qr-close"
+                                data-upi-qr-close
+                                aria-label="Close QR code popup">
+                            <span aria-hidden="true">&times;</span>
+                        </button>
+                    </header>
+
+                    <div class="billing-upi-qr-image-wrap">
+                        <img id="billingUpiQrImage"
+                             src="@Model.UpiQrCodeUrl"
+                             alt="Shop UPI payment QR code"
+                             decoding="async" />
+                        <p id="billingUpiQrImageError" class="billing-upi-qr-image-error" role="status" hidden>
+                            The QR image could not be loaded. Please check the shop QR code in Settings.
+                        </p>
+                    </div>
+
+                    <p class="billing-upi-qr-tip">Keep the QR code visible until the customer has scanned it and confirmed the payment in their UPI app.</p>
+
+                    <button type="button" class="billing-upi-qr-done" data-upi-qr-close>Done</button>
+                </section>
+            </div>
+        }
+
         <section class="billing-generated-items" aria-labelledby="generatedItemsTitle">
             <div class="billing-generated-items-heading">
                 <h2 id="generatedItemsTitle">Items</h2>
@@ -281,6 +352,62 @@
     (() => {
         const printButton = document.getElementById("billingPrintReceipt");
         const whatsappButton = document.getElementById("billingShareWhatsApp");
+
+        const upiQrOpenButton = document.getElementById("billingOpenUpiQr");
+        const upiQrModal = document.getElementById("billingUpiQrModal");
+        const upiQrDialog = upiQrModal?.querySelector(".billing-upi-qr-dialog");
+        const upiQrImage = document.getElementById("billingUpiQrImage");
+        const upiQrImageError = document.getElementById("billingUpiQrImageError");
+        const upiQrCloseButtons = upiQrModal?.querySelectorAll("[data-upi-qr-close]") || [];
+
+        const closeUpiQrModal = () => {
+            if (!upiQrModal || upiQrModal.hidden) return;
+            upiQrModal.hidden = true;
+            document.body.classList.remove("billing-upi-qr-modal-open");
+            upiQrOpenButton?.focus();
+        };
+
+        const openUpiQrModal = () => {
+            if (!upiQrModal) return;
+            upiQrModal.hidden = false;
+            document.body.classList.add("billing-upi-qr-modal-open");
+            upiQrDialog?.focus();
+        };
+
+        upiQrOpenButton?.addEventListener("click", openUpiQrModal);
+        upiQrCloseButtons.forEach(button => button.addEventListener("click", closeUpiQrModal));
+
+        upiQrImage?.addEventListener("error", () => {
+            upiQrImage.hidden = true;
+            if (upiQrImageError) upiQrImageError.hidden = false;
+        });
+
+        upiQrModal?.addEventListener("keydown", event => {
+            if (event.key === "Escape") {
+                event.preventDefault();
+                closeUpiQrModal();
+                return;
+            }
+
+            if (event.key !== "Tab" || !upiQrDialog) return;
+
+            const focusable = Array.from(upiQrDialog.querySelectorAll(
+                'button:not([disabled]), a[href], input:not([disabled]), [tabindex]:not([tabindex="-1"])'
+            ));
+            if (focusable.length === 0) return;
+
+            const first = focusable[0];
+            const last = focusable[focusable.length - 1);
+            if (event.shiftKey && document.activeElement === first) {
+                event.preventDefault();
+                last.focus();
+            } else if (!event.shiftKey && document.activeElement === last) {
+                event.preventDefault();
+                first.focus();
+            }
+        });
+
+
 
         const invoicePdfUrl = @Html.Raw(System.Text.Json.JsonSerializer.Serialize(
             Url.Action("InvoicePdf", "Bills", new { billId = Model.BillId })));
