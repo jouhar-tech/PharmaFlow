@@ -561,10 +561,12 @@ public sealed class ProfileController : Controller
         if (string.IsNullOrWhiteSpace(publicUrl))
             return;
 
+        var accessToken = HttpContext.Session.GetString("SupabaseAccessToken");
         var configuration = HttpContext.RequestServices.GetRequiredService<IConfiguration>();
         var baseUrl = configuration["Supabase:Url"]?.TrimEnd('/');
         var anonKey = configuration["Supabase:AnonKey"];
-        if (string.IsNullOrWhiteSpace(baseUrl) || string.IsNullOrWhiteSpace(anonKey) ||
+        if (string.IsNullOrWhiteSpace(accessToken) ||
+            string.IsNullOrWhiteSpace(baseUrl) || string.IsNullOrWhiteSpace(anonKey) ||
             !Uri.TryCreate(baseUrl, UriKind.Absolute, out var configuredUri) ||
             !Uri.TryCreate(publicUrl, UriKind.Absolute, out var publicUri) ||
             !string.Equals(configuredUri.Authority, publicUri.Authority, StringComparison.OrdinalIgnoreCase))
@@ -588,9 +590,7 @@ public sealed class ProfileController : Controller
             HttpMethod.Delete,
             $"{baseUrl}/storage/v1/object/pharmacy-upi-qr");
         request.Headers.Add("apikey", anonKey);
-        request.Headers.Authorization = new AuthenticationHeaderValue(
-            "Bearer",
-            HttpContext.Session.GetString("SupabaseAccessToken"));
+        request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", accessToken);
         request.Content = JsonContent.Create(new { prefixes = new[] { objectPath } });
 
         try
