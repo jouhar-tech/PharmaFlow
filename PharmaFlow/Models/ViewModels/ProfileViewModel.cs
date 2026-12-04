@@ -33,4 +33,6 @@ public sealed class ProfileViewModel
 
     [Display(Name = "Profile Photo")]
     public IFormFile? ProfilePhoto { get; set; }
+
+    public string? UpiQrCodeUrl { get; set; }
 }
