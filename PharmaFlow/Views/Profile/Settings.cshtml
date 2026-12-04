@@ -52,6 +52,67 @@
         </a>
     </section>
 
+    @if (!isStaff)
+    {
+        <section class="phx-settings-group phx-upi-qr-group">
+            <div class="phx-settings-group-heading">
+                <span>UPI PAYMENT</span>
+                <small>Show your shop's payment QR code on UPI bills</small>
+            </div>
+
+            @if (TempData["UpiQrMessage"] is string upiQrMessage)
+            {
+                <div class="phx-upi-qr-alert phx-upi-qr-success" role="status">@upiQrMessage</div>
+            }
+            @if (TempData["UpiQrError"] is string upiQrError)
+            {
+                <div class="phx-upi-qr-alert phx-upi-qr-error" role="alert">@upiQrError</div>
+            }
+
+            <form asp-controller="Profile"
+                  asp-action="UploadUpiQrCode"
+                  method="post"
+                  enctype="multipart/form-data"
+                  class="phx-upi-qr-form">
+                @Html.AntiForgeryToken()
+
+                <div class="phx-upi-qr-preview" id="phxUpiQrPreview">
+                    @if (!string.IsNullOrWhiteSpace(Model.UpiQrCodeUrl))
+                    {
+                        <img id="phxUpiQrPreviewImage" src="@Model.UpiQrCodeUrl" alt="Current shop UPI QR code" />
+                        <span id="phxUpiQrPreviewEmpty" hidden>Your selected QR image preview will appear here.</span>
+                    }
+                    else
+                    {
+                        <img id="phxUpiQrPreviewImage" alt="Shop UPI QR code preview" hidden />
+                        <span id="phxUpiQrPreviewEmpty">No shop QR code uploaded yet. Upload a clear image of your UPI QR code.</span>
+                    }
+                </div>
+
+                <label class="phx-upi-qr-file-label" for="phxUpiQrPhoto">
+                    <span>Shop UPI QR Code</span>
+                    <small>JPG, PNG or WebP · Maximum 5 MB</small>
+                </label>
+                <input id="phxUpiQrPhoto"
+                       name="upiQrCodePhoto"
+                       type="file"
+                       accept="image/jpeg,image/png,image/webp"
+                       required />
+
+                <button type="submit" class="phx-upi-qr-upload-button">
+                    <svg viewBox="0 0 24 24" aria-hidden="true">
+                        <path d="M12 16V4m0 0L7 9m5-5 5 5"></path>
+                        <path d="M4 15v4a1 1 0 0 0 1 1h14a1 1 0 0 0 1-1v-4"></path>
+                    </svg>
+                    <span>@(string.IsNullOrWhiteSpace(Model.UpiQrCodeUrl) ? "Upload QR Code" : "Replace QR Code")</span>
+                </button>
+                <p class="phx-upi-qr-help">
+                    When a bill is paid using UPI, customers can tap <strong>Scan QR Code</strong> to view this image.
+                </p>
+            </form>
+        </section>
+    }
+
     <section class="phx-settings-group">
         <div class="phx-settings-group-heading"><span>APP PREFERENCES</span><small>Personalise your PharmaHex experience</small></div>
         <div class="phx-settings-row">
@@ -111,6 +172,29 @@
 .phx-settings-theme button[aria-pressed="true"]{background:#fff;color:#168b84;box-shadow:0 1px 4px rgba(15,23,42,.12)}
 .phx-settings-footnote{text-align:center;color:#98a3b2;font-size:.74rem;padding:.35rem .5rem}
 
+
+.phx-upi-qr-group{overflow:hidden}
+.phx-upi-qr-alert{margin:.65rem 0;padding:.7rem .8rem;border-radius:11px;font-size:.8rem;line-height:1.4}
+.phx-upi-qr-success{border:1px solid #b7e4d3;background:#effaf5;color:#166b4c}
+.phx-upi-qr-error{border:1px solid #f2c3bb;background:#fff3f0;color:#a33b2d}
+.phx-upi-qr-form{padding:.25rem .1rem .65rem}
+.phx-upi-qr-preview{display:grid;place-items:center;min-height:190px;padding:1rem;margin:.2rem 0 1rem;border:1px dashed #bddbd4;border-radius:14px;background:#f7fbfa;text-align:center;overflow:hidden}
+.phx-upi-qr-preview img{display:block;width:min(100%,250px);max-height:260px;object-fit:contain;border-radius:8px;background:#fff}
+.phx-upi-qr-preview span{max-width:300px;color:#718096;font-size:.8rem;line-height:1.45}
+.phx-upi-qr-file-label{display:flex;flex-direction:column;gap:.2rem;margin-bottom:.45rem;color:#334155;font-size:.82rem;font-weight:750}
+.phx-upi-qr-file-label small{color:#8491a2;font-size:.72rem;font-weight:500}
+.phx-upi-qr-form input[type=file]{display:block;width:100%;min-height:46px;padding:.55rem .65rem;border:1px solid #dce5eb;border-radius:10px;background:#fff;color:#334155;font:inherit;font-size:.78rem}
+.phx-upi-qr-upload-button{display:flex;align-items:center;justify-content:center;gap:.55rem;width:100%;min-height:48px;margin-top:.75rem;padding:.65rem 1rem;border:0;border-radius:11px;background:#138b7e;color:#fff;font:inherit;font-size:.84rem;font-weight:800;cursor:pointer;box-shadow:0 5px 14px rgba(19,139,126,.16)}
+.phx-upi-qr-upload-button:active{transform:scale(.99)}
+.phx-upi-qr-upload-button svg{width:19px;height:19px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
+.phx-upi-qr-help{margin:.65rem 0 0;color:#738195;font-size:.72rem;line-height:1.45}
+body.theme-dark .phx-upi-qr-preview{border-color:#315c56;background:#132b2a}
+body.theme-dark .phx-upi-qr-preview span,body.theme-dark .phx-upi-qr-help{color:#aab7ca}
+body.theme-dark .phx-upi-qr-file-label{color:#e2e8f0}
+body.theme-dark .phx-upi-qr-form input[type=file]{border-color:#3a4a60;background:#0f172a;color:#e2e8f0}
+body.theme-dark .phx-upi-qr-success{border-color:#286b55;background:#15382f;color:#a9f0cf}
+body.theme-dark .phx-upi-qr-error{border-color:#87493f;background:#3c211f;color:#ffd1c5}
+
 /* Dark appearance: keep the Settings heading readable against the dark app canvas. */
 body.theme-dark .phx-settings-page{color:#e8eef8}
 body.theme-dark .phx-settings-header h1{color:#f8fafc !important}
@@ -142,5 +226,38 @@ body.theme-dark .phx-settings-group-heading span{color:#5ee0d2}
         applyThemeState();
     }));
     applyThemeState();
+
+    const qrInput = document.getElementById('phxUpiQrPhoto');
+    const qrPreview = document.getElementById('phxUpiQrPreviewImage');
+    const qrEmpty = document.getElementById('phxUpiQrPreviewEmpty');
+    let qrPreviewUrl = null;
+
+    qrInput?.addEventListener('change', () => {
+        const file = qrInput.files?.[0];
+        if (!file) return;
+
+        const allowedTypes = ['image/jpeg', 'image/png', 'image/webp'];
+        if (!allowedTypes.includes(file.type) || file.size > 5 * 1024 * 1024) {
+            qrInput.value = '';
+            if (qrEmpty) {
+                qrEmpty.hidden = false;
+                qrEmpty.textContent = 'Choose a JPG, PNG or WebP image up to 5 MB.';
+            }
+            if (qrPreview) qrPreview.hidden = true;
+            return;
+        }
+
+        if (qrPreviewUrl) URL.revokeObjectURL(qrPreviewUrl);
+        qrPreviewUrl = URL.createObjectURL(file);
+        if (qrPreview) {
+            qrPreview.src = qrPreviewUrl;
+            qrPreview.hidden = false;
+        }
+        if (qrEmpty) qrEmpty.hidden = true;
+    });
+
+    window.addEventListener('beforeunload', () => {
+        if (qrPreviewUrl) URL.revokeObjectURL(qrPreviewUrl);
+    });
 })();
 </script>
