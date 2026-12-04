@@ -54,51 +54,7 @@
             </label>
 
             <div class="billing-search-results" id="billingSearchResults" hidden></div>
-        </section>
-
-        <section class="billing-customer-card" aria-labelledby="billingCustomerTitle">
-            <div class="billing-section-heading">
-                <div class="billing-section-icon billing-section-icon-customer" aria-hidden="true">
-                    <svg viewBox="0 0 24 24">
-                        <circle cx="12" cy="8" r="3.2"></circle>
-                        <path d="M5.5 20c.8-3.3 3-5 6.5-5s5.7 1.7 6.5 5"></path>
-                    </svg>
-                </div>
-                <h2 id="billingCustomerTitle">Customer Details</h2>
-            </div>
-
-            <div class="billing-field-group">
-                <label for="billingCustomerName">Customer Name</label>
-                <div class="billing-input-wrap">
-                    <svg viewBox="0 0 24 24" aria-hidden="true">
-                        <circle cx="12" cy="8" r="3.2"></circle>
-                        <path d="M5.5 20c.8-3.3 3-5 6.5-5s5.7 1.7 6.5 5"></path>
-                    </svg>
-                    <input id="billingCustomerName"
-                           name="CustomerName"
-                           type="text"
-                           maxlength="120"
-                           autocomplete="name"
-                           placeholder="Customer Name (Optional)" />
-                </div>
-            </div>
-
-            <div class="billing-field-group">
-                <label for="billingPhoneNumber">Phone Number</label>
-                <div class="billing-input-wrap">
-                    <svg viewBox="0 0 24 24" aria-hidden="true">
-                        <path d="M7.1 4.8 5.7 6.2c-.8.8-.8 2.1-.1 3.1 2.1 3.1 5.1 6.1 8.2 8.2 1 .7 2.3.7 3.1-.1l1.4-1.4c.5-.5.5-1.3.1-1.9l-1.8-2.5c-.4-.6-1.2-.8-1.8-.5l-1.7.8c-1.7-1-3.1-2.5-4.1-4.1l.8-1.7c.3-.7.1-1.4-.5-1.8L9 4.7c-.6-.4-1.4-.4-1.9.1Z"></path>
-                    </svg>
-                    <input id="billingPhoneNumber"
-                           name="PhoneNumber"
-                           type="tel"
-                           inputmode="numeric"
-                           maxlength="15"
-                           autocomplete="tel"
-                           placeholder="Phone Number (Optional)" />
-                </div>
-                <small class="billing-field-hint">For Udhaar, provide a customer name or valid 10-digit phone number.</small>
-            </div>
+            <div class="billing-stock-feedback" id="billingStockFeedback" role="alert" aria-live="assertive" hidden></div>
         </section>
 
         <section class="billing-items-section" aria-labelledby="billingItemsTitle">
@@ -168,6 +124,51 @@
                     </span>
                     <span>Udhaar</span>
                 </button>
+            </div>
+        </section>
+
+        <section class="billing-customer-card" aria-labelledby="billingCustomerTitle">
+            <div class="billing-section-heading">
+                <div class="billing-section-icon billing-section-icon-customer" aria-hidden="true">
+                    <svg viewBox="0 0 24 24">
+                        <circle cx="12" cy="8" r="3.2"></circle>
+                        <path d="M5.5 20c.8-3.3 3-5 6.5-5s5.7 1.7 6.5 5"></path>
+                    </svg>
+                </div>
+                <h2 id="billingCustomerTitle">Customer Details</h2>
+            </div>
+
+            <div class="billing-field-group">
+                <label for="billingCustomerName">Customer Name</label>
+                <div class="billing-input-wrap">
+                    <svg viewBox="0 0 24 24" aria-hidden="true">
+                        <circle cx="12" cy="8" r="3.2"></circle>
+                        <path d="M5.5 20c.8-3.3 3-5 6.5-5s5.7 1.7 6.5 5"></path>
+                    </svg>
+                    <input id="billingCustomerName"
+                           name="CustomerName"
+                           type="text"
+                           maxlength="120"
+                           autocomplete="name"
+                           placeholder="Customer Name (Optional)" />
+                </div>
+            </div>
+
+            <div class="billing-field-group">
+                <label for="billingPhoneNumber">Phone Number</label>
+                <div class="billing-input-wrap">
+                    <svg viewBox="0 0 24 24" aria-hidden="true">
+                        <path d="M7.1 4.8 5.7 6.2c-.8.8-.8 2.1-.1 3.1 2.1 3.1 5.1 6.1 8.2 8.2 1 .7 2.3.7 3.1-.1l1.4-1.4c.5-.5.5-1.3.1-1.9l-1.8-2.5c-.4-.6-1.2-.8-1.8-.5l-1.7.8c-1.7-1-3.1-2.5-4.1-4.1l.8-1.7c.3-.7.1-1.4-.5-1.8L9 4.7c-.6-.4-1.4-.4-1.9.1Z"></path>
+                    </svg>
+                    <input id="billingPhoneNumber"
+                           name="PhoneNumber"
+                           type="tel"
+                           inputmode="numeric"
+                           maxlength="15"
+                           autocomplete="tel"
+                           placeholder="Phone Number (Optional)" />
+                </div>
+                <small class="billing-field-hint">For Udhaar, provide a customer name or valid 10-digit phone number.</small>
             </div>
         </section>
 
@@ -284,6 +285,7 @@
     (() => {
         const searchInput = document.getElementById("billingProductSearch");
         const searchResults = document.getElementById("billingSearchResults");
+        const stockFeedback = document.getElementById("billingStockFeedback");
         const itemList = document.getElementById("billingItemList");
         const emptyItems = document.getElementById("billingEmptyItems");
         const totalStrip = document.getElementById("billingTotalStrip");
@@ -312,7 +314,11 @@
             searchTimer: null,
             requestSequence: 0,
             activeController: null,
-            catalogResults: []
+            catalogResults: [],
+            inventorySearchProducts: [],
+            inventorySearchQuery: "",
+            searchMode: "none",
+            stockFeedbackTimer: null
         };
 
         let selectedCatalogProduct = null;
@@ -330,6 +336,25 @@
                 .replaceAll(">", "&gt;")
                 .replaceAll('"', "&quot;")
                 .replaceAll("'", "&#039;");
+
+        const formatQuantity = value =>
+            Number(value || 0).toLocaleString("en-IN", { maximumFractionDigits: 2 });
+
+        const showStockFeedback = (productName, availableQty) => {
+            if (!stockFeedback) return;
+
+            const available = Number(availableQty || 0);
+            const unitLabel = available === 1 ? "unit" : "units";
+            const verb = available === 1 ? "is" : "are";
+            stockFeedback.textContent =
+                `Only ${formatQuantity(available)} ${unitLabel} of ${productName} ${verb} available in stock.`;
+            stockFeedback.hidden = false;
+
+            clearTimeout(state.stockFeedbackTimer);
+            state.stockFeedbackTimer = setTimeout(() => {
+                stockFeedback.hidden = true;
+            }, 3600);
+        };
 
         const syncForm = () => {
             const payload = Array.from(state.items.values()).map(item => ({
@@ -379,7 +404,7 @@
                         </button>
                     </div>
                     <div class="billing-line-bottom">
-                        <div class="billing-stock-note">Available ${Number(item.availableQty).toLocaleString("en-IN", { maximumFractionDigits: 2 })}</div>
+                        <div class="billing-stock-note"><span>Available stock</span><strong>${formatQuantity(item.availableQty)}</strong></div>
                         <div class="billing-qty-control" aria-label="Quantity">
                             <button type="button" data-action="minus" aria-label="Decrease quantity">−</button>
                             <strong>${Number(item.quantity).toLocaleString("en-IN", { maximumFractionDigits: 2 })}</strong>
@@ -393,28 +418,94 @@
             }
 
             syncForm();
+
+            if (state.searchMode === "inventory" && !searchResults.hidden) {
+                renderSearchResults(state.inventorySearchProducts, state.inventorySearchQuery);
+            }
         };
 
-        const addBatch = (batch, initialQuantity = 1) => {
+        const addBatch = (batch, initialQuantity = 1, keepSearchOpen = false) => {
             const requestedQuantity = Number(initialQuantity || 1);
-            const existing = state.items.get(batch.batchId);
+            const availableQuantity = Number(batch.availableQty || 0);
+            const existing = state.items.get(Number(batch.batchId));
+
+            if (!Number.isFinite(requestedQuantity) || requestedQuantity <= 0 ||
+                !Number.isFinite(availableQuantity) || availableQuantity <= 0) {
+                showStockFeedback(batch.productName, availableQuantity);
+                return false;
+            }
 
             if (existing) {
-                existing.quantity = Math.min(
-                    existing.availableQty,
-                    existing.quantity + requestedQuantity
-                );
+                const nextQuantity = existing.quantity + requestedQuantity;
+                if (nextQuantity > existing.availableQty + 0.000001) {
+                    showStockFeedback(existing.productName, existing.availableQty);
+                    return false;
+                }
+
+                existing.quantity = nextQuantity;
             } else {
-                state.items.set(batch.batchId, {
+                // Start with one unit, or the remaining physical quantity when it is fractional.
+                state.items.set(Number(batch.batchId), {
                     ...batch,
-                    quantity: Math.min(Number(batch.availableQty || 0), requestedQuantity)
+                    quantity: Math.min(availableQuantity, requestedQuantity)
                 });
             }
 
-            searchResults.hidden = true;
-            searchInput.value = "";
+            if (!keepSearchOpen) {
+                searchResults.hidden = true;
+                searchInput.value = "";
+                state.searchMode = "none";
+            }
+
             renderItems();
             searchInput.focus();
+            return true;
+        };
+
+        const findInventoryBatch = batchId => {
+            for (const product of state.inventorySearchProducts) {
+                const batch = (product.batches || []).find(
+                    item => Number(item.batchId) === Number(batchId)
+                );
+
+                if (batch) {
+                    return { product, batch };
+                }
+            }
+
+            return null;
+        };
+
+        const toBillBatch = ({ product, batch }) => ({
+            batchId: Number(batch.batchId),
+            productName: product.productName,
+            batchNumber: batch.batchNumber,
+            expiryDate: batch.expiryDate,
+            availableQty: Number(batch.quantityOnHand || 0),
+            unitPrice: Number(batch.sellingUnitPrice || 0),
+            mrp: Number(batch.mrp || batch.sellingUnitPrice || 0),
+            gstRate: Number(product.gstRate || 0)
+        });
+
+        const adjustSearchBatchQuantity = (batchId, delta) => {
+            const match = findInventoryBatch(batchId);
+            if (!match) return;
+
+            if (delta > 0) {
+                addBatch(toBillBatch(match), delta, true);
+                return;
+            }
+
+            const selected = state.items.get(Number(batchId));
+            if (!selected) return;
+
+            if (selected.quantity <= 1) {
+                state.items.delete(Number(batchId));
+            } else {
+                selected.quantity -= 1;
+            }
+
+            renderItems();
         };
 
         const sourceLabel = source => {
@@ -427,32 +518,60 @@
         };
 
         const renderSearchResults = (products, query) => {
+            state.searchMode = "inventory";
+            state.inventorySearchProducts = products || [];
+            state.inventorySearchQuery = query || "";
+
             const rows = [];
 
-            for (const product of products) {
+            for (const product of state.inventorySearchProducts) {
                 for (const batch of (product.batches || [])) {
-                    const disabled = Number(batch.sellingUnitPrice || 0) <= 0 ||
-                        Number(batch.quantityOnHand || 0) <= 0;
+                    const batchId = Number(batch.batchId);
+                    const availableQty = Number(batch.quantityOnHand || 0);
+                    const sellingPrice = Number(batch.sellingUnitPrice || 0);
+                    const disabled = sellingPrice <= 0 || availableQty <= 0;
+                    const selectedItem = state.items.get(batchId);
+                    const selectedQuantity = selectedItem ? selectedItem.quantity : 0;
 
                     rows.push(`
-                        <button type="button"
-                                class="billing-search-result"
-                                data-batch-id="${batch.batchId}"
-                                ${disabled ? "disabled" : ""}>
+                        <div class="billing-search-result" data-batch-id="${batchId}">
                             <span class="billing-search-result-icon" aria-hidden="true">
                                 <svg viewBox="0 0 24 24">
                                     <path d="M5 8.5 12 4l7 4.5-7 4.5z"></path>
                                     <path d="M5 8.5V16l7 4 7-4V8.5"></path>
                                 </svg>
                             </span>
-                            <span class="billing-search-result-copy">
-                                <strong>${escapeHtml(product.productName)}</strong>
-                                <small>Batch ${escapeHtml(batch.batchNumber)} · Exp ${escapeHtml(batch.expiryDate)} · Stock ${Number(batch.quantityOnHand).toLocaleString("en-IN", { maximumFractionDigits: 2 })}</small>
-                            </span>
-                            <span class="billing-search-result-price">
-                                ${disabled ? "Price not set" : formatMoney(batch.sellingUnitPrice)}
-                            </span>
-                        </button>
+                            <button type="button"
+                                    class="billing-search-result-select"
+                                    data-action="search-add"
+                                    ${disabled ? "disabled" : ""}>
+                                <span class="billing-search-result-copy">
+                                    <strong>${escapeHtml(product.productName)}</strong>
+                                    <small>Batch ${escapeHtml(batch.batchNumber)} · Exp ${escapeHtml(batch.expiryDate)}</small>
+                                </span>
+                                <span class="billing-search-result-stock">
+                                    <span>Stock</span>
+                                    <strong>${formatQuantity(availableQty)}</strong>
+                                </span>
+                            </button>
+                            <div class="billing-search-result-actions">
+                                <div class="billing-search-result-price">
+                                    <small>Unit price</small>
+                                    <strong>${sellingPrice > 0 ? formatMoney(sellingPrice) : "Price not set"}</strong>
+                                </div>
+                                <div class="billing-search-qty-control" aria-label="Billing quantity">
+                                    <button type="button"
+                                            data-action="search-minus"
+                                            aria-label="Decrease billing quantity"
+                                            ${selectedQuantity <= 0 ? "disabled" : ""}>−</button>
+                                    <strong aria-live="polite">${formatQuantity(selectedQuantity)}</strong>
+                                    <button type="button"
+                                            data-action="search-plus"
+                                            aria-label="Increase billing quantity"
+                                            ${disabled ? "disabled" : ""}>+</button>
+                                </div>
+                            </div>
+                        </div>
                     `);
                 }
             }
@@ -468,41 +587,32 @@
                 <button type="button"
                         class="billing-global-search-trigger"
                         data-action="search-global-catalog">
-                    Search global medicine catalogue for “${escapeHtml(query)}”
+                    Search global medicine catalogue for “${escapeHtml(state.inventorySearchQuery)}”
                 </button>`;
 
             searchResults.hidden = false;
 
-            searchResults.querySelectorAll(".billing-search-result:not(:disabled)").forEach(button => {
-                button.addEventListener("click", () => {
-                    const batchId = Number(button.dataset.batchId);
-                    const batch = products
-                        .flatMap(product => product.batches || [])
-                        .find(item => Number(item.batchId) === batchId);
-
-                    const product = products.find(p =>
-                        (p.batches || []).some(item => Number(item.batchId) === batchId));
-
-                    if (!batch || !product) return;
-
-                    addBatch({
-                        batchId: Number(batch.batchId),
-                        productName: product.productName,
-                        batchNumber: batch.batchNumber,
-                        expiryDate: batch.expiryDate,
-                        availableQty: Number(batch.quantityOnHand || 0),
-                        unitPrice: Number(batch.sellingUnitPrice || 0),
-                        mrp: Number(batch.mrp || batch.sellingUnitPrice || 0),
-                        gstRate: Number(product.gstRate || 0)
+            searchResults.querySelectorAll("[data-action='search-add'], [data-action='search-plus']")
+                .forEach(button => {
+                    button.addEventListener("click", () => {
+                        const row = button.closest(".billing-search-result");
+                        if (row) adjustSearchBatchQuantity(Number(row.dataset.batchId), 1);
                     });
+                });
+
+            searchResults.querySelectorAll("[data-action='search-minus']").forEach(button => {
+                button.addEventListener("click", () => {
+                    const row = button.closest(".billing-search-result");
+                    if (row) adjustSearchBatchQuantity(Number(row.dataset.batchId), -1);
                 });
             });
 
             searchResults.querySelector("[data-action='search-global-catalog']")
-                ?.addEventListener("click", () => searchGlobalCatalog(query));
+                ?.addEventListener("click", () => searchGlobalCatalog(state.inventorySearchQuery));
         };
 
         const renderCatalogResults = products => {
+            state.searchMode = "catalog";
             state.catalogResults = products || [];
 
             if (!state.catalogResults.length) {
@@ -561,6 +671,7 @@
 
         const loadCatalogResults = async (query, sequence) => {
             if (sequence !== state.requestSequence) return;
+            state.searchMode = "catalog";
 
             searchResults.hidden = false;
             searchResults.innerHTML = `
@@ -611,6 +722,9 @@
             state.activeController = new AbortController();
 
             if (!query.trim()) {
+                state.searchMode = "none";
+                state.inventorySearchProducts = [];
+                state.inventorySearchQuery = "";
                 searchResults.hidden = true;
                 searchResults.innerHTML = "";
                 return;
@@ -802,7 +916,7 @@
                 }
 
                 const batch = result.batch;
-                addBatch({
+                const addedToBill = addBatch({
                     batchId: Number(batch.batchId),
                     productName: batch.productName,
                     batchNumber: batch.batchNumber,
@@ -813,7 +927,7 @@
                     gstRate: Number(batch.gstRate || 0)
                 }, Number(result.quantityToBill || 1));
 
-                closeCatalogStockModal();
+                if (addedToBill) closeCatalogStockModal();
             } catch (error) {
                 catalogStockError.textContent =
                     error?.message || "The product stock could not be added. Please retry.";
@@ -866,9 +980,18 @@
             if (action === "remove") {
                 state.items.delete(batchId);
             } else if (action === "minus") {
-                item.quantity = Math.max(1, item.quantity - 1);
+                if (item.quantity <= 1) {
+                    state.items.delete(batchId);
+                } else {
+                    item.quantity -= 1;
+                }
             } else if (action === "plus") {
-                item.quantity = Math.min(item.availableQty, item.quantity + 1);
+                if (item.quantity + 1 > item.availableQty + 0.000001) {
+                    showStockFeedback(item.productName, item.availableQty);
+                    return;
+                }
+
+                item.quantity += 1;
             }
 
             renderItems();
