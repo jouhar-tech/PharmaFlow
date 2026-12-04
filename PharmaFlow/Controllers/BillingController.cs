@@ -555,7 +555,8 @@ public sealed class BillingController : Controller
             {
                 p.BusinessName,
                 p.PhoneNumber,
-                p.Email
+                p.Email,
+                p.UpiQrCodeUrl
             })
             .SingleOrDefaultAsync(cancellationToken);
 
@@ -823,6 +824,9 @@ public sealed class BillingController : Controller
                 GstAmount = bill.GstAmount,
                 TotalAmount = bill.TotalAmount,
                 PaymentMethod = bill.PaymentMethod,
+                UpiQrCodeUrl = string.Equals(bill.PaymentMethod, "UPI", StringComparison.OrdinalIgnoreCase)
+                    ? profile.UpiQrCodeUrl
+                    : null,
                 Items = itemResults
                     .Select(item => new GeneratedBillLineViewModel
                     {
