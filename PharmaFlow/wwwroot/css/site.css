@@ -19391,6 +19391,10 @@ body.theme-dark .billing-stock-feedback:not([hidden]) {
   background-position: 0 0, 0 9px, 9px -9px, -9px 0;
 }
 
+.billing-upi-qr-image-wrap img[hidden] {
+  display: none !important;
+}
+
 .billing-upi-qr-image-wrap img {
   display: block;
   width: auto;
