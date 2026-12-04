@@ -55,8 +55,86 @@ public sealed class ProfileController : Controller
             BusinessName = profile.BusinessName ?? string.Empty,
             Username = profile.Username,
             PhoneNumber = profile.PhoneNumber,
-            Email = profile.Email ?? string.Empty
+            Email = profile.Email ?? string.Empty,
+            UpiQrCodeUrl = profile.UpiQrCodeUrl
         });
+    }
+
+    [HttpPost]
+    [ValidateAntiForgeryToken]
+    [RequestSizeLimit(6 * 1024 * 1024)]
+    public async Task<IActionResult> UploadUpiQrCode(
+        IFormFile? upiQrCodePhoto,
+        CancellationToken cancellationToken)
+    {
+        if (IsStaff())
+            return Forbid();
+
+        var profile = await GetCurrentProfileAsync(cancellationToken);
+        if (profile is null)
+            return RedirectToAction("Login", "Account");
+
+        if (upiQrCodePhoto is null || upiQrCodePhoto.Length == 0)
+        {
+            TempData["UpiQrError"] = "Choose your shop's UPI QR image before uploading.";
+            return RedirectToAction(nameof(Settings));
+        }
+
+        if (upiQrCodePhoto.Length > 5 * 1024 * 1024)
+        {
+            TempData["UpiQrError"] = "The UPI QR image must be 5 MB or smaller.";
+            return RedirectToAction(nameof(Settings));
+        }
+
+        var extension = Path.GetExtension(upiQrCodePhoto.FileName).ToLowerInvariant();
+        var allowedTypes = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase)
+        {
+            [".jpg"] = "image/jpeg",
+            [".jpeg"] = "image/jpeg",
+            [".png"] = "image/png",
+            [".webp"] = "image/webp"
+        };
+
+        if (!allowedTypes.TryGetValue(extension, out var expectedContentType) ||
+            !string.Equals(upiQrCodePhoto.ContentType, expectedContentType, StringComparison.OrdinalIgnoreCase) ||
+            !HasValidImageSignature(upiQrCodePhoto, expectedContentType))
+        {
+            TempData["UpiQrError"] = "Upload a valid JPG, PNG or WebP QR image.";
+            return RedirectToAction(nameof(Settings));
+        }
+
+        var previousQrUrl = profile.UpiQrCodeUrl;
+        var uploadedQrUrl = await UploadUpiQrCodeAsync(
+            upiQrCodePhoto,
+            profile.UserId,
+            extension,
+            cancellationToken);
+
+        if (uploadedQrUrl is null)
+        {
+            TempData["UpiQrError"] = "The UPI QR image could not be uploaded. Check your connection and try again.";
+            return RedirectToAction(nameof(Settings));
+        }
+
+        profile.UpiQrCodeUrl = uploadedQrUrl;
+        try
+        {
+            await _dbContext.SaveChangesAsync(cancellationToken);
+        }
+        catch (Exception ex)
+        {
+            profile.UpiQrCodeUrl = previousQrUrl;
+            _logger.LogError(ex, "Failed to save UPI QR image URL for profile {ProfileId}.", profile.Id);
+            await DeleteUpiQrCodeObjectAsync(uploadedQrUrl, profile.UserId, CancellationToken.None);
+            TempData["UpiQrError"] = "The QR image uploaded, but its settings could not be saved. Please retry.";
+            return RedirectToAction(nameof(Settings));
+        }
+
+        if (!string.IsNullOrWhiteSpace(previousQrUrl))
+            await DeleteUpiQrCodeObjectAsync(previousQrUrl, profile.UserId, CancellationToken.None);
+
+        TempData["UpiQrMessage"] = "Shop UPI QR code saved successfully. It will appear on bills paid using UPI.";
+        return RedirectToAction(nameof(Settings));
     }
 
     [HttpGet]
@@ -398,6 +476,139 @@ public sealed class ProfileController : Controller
 
         TempData["FeedbackMessage"] = "Thank you. Your feedback has been submitted.";
         return RedirectToAction(nameof(Feedback));
+    }
+
+    private static bool HasValidImageSignature(IFormFile file, string contentType)
+    {
+        using var stream = file.OpenReadStream();
+        var header = new byte[12];
+        var read = stream.Read(header, 0, header.Length);
+
+        return contentType switch
+        {
+            "image/jpeg" => read >= 3 &&
+                            header[0] == 0xFF && header[1] == 0xD8 && header[2] == 0xFF,
+            "image/png" => read >= 8 &&
+                           header.AsSpan(0, 8).SequenceEqual(new byte[]
+                           {
+                               0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A
+                           }),
+            "image/webp" => read >= 12 &&
+                            header[0] == (byte)'R' && header[1] == (byte)'I' &&
+                            header[2] == (byte)'F' && header[3] == (byte)'F' &&
+                            header[8] == (byte)'W' && header[9] == (byte)'E' &&
+                            header[10] == (byte)'B' && header[11] == (byte)'P',
+            _ => false
+        };
+    }
+
+    private async Task<string?> UploadUpiQrCodeAsync(
+        IFormFile file,
+        Guid userId,
+        string extension,
+        CancellationToken cancellationToken)
+    {
+        var accessToken = HttpContext.Session.GetString("SupabaseAccessToken");
+        var configuration = HttpContext.RequestServices.GetRequiredService<IConfiguration>();
+        var baseUrl = configuration["Supabase:Url"]?.TrimEnd('/');
+        var anonKey = configuration["Supabase:AnonKey"];
+
+        if (string.IsNullOrWhiteSpace(accessToken) ||
+            string.IsNullOrWhiteSpace(baseUrl) ||
+            string.IsNullOrWhiteSpace(anonKey))
+            return null;
+
+        var objectPath = $"{userId:D}/upi-qr/{Guid.NewGuid():N}{extension}";
+        var escapedPath = string.Join("/", objectPath.Split('/').Select(Uri.EscapeDataString));
+        var client = _httpClientFactory.CreateClient();
+
+        using var stream = file.OpenReadStream();
+        using var request = new HttpRequestMessage(
+            HttpMethod.Post,
+            $"{baseUrl}/storage/v1/object/pharmacy-upi-qr/{escapedPath}");
+        request.Headers.Add("apikey", anonKey);
+        request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", accessToken);
+        request.Headers.Add("x-upsert", "false");
+        request.Content = new StreamContent(stream);
+        request.Content.Headers.ContentType = new MediaTypeHeaderValue(file.ContentType);
+
+        try
+        {
+            using var response = await client.SendAsync(request, cancellationToken);
+            if (!response.IsSuccessStatusCode)
+            {
+                _logger.LogWarning(
+                    "Shop UPI QR upload failed with status {StatusCode} for profile user {UserId}.",
+                    response.StatusCode,
+                    userId);
+                return null;
+            }
+        }
+        catch (HttpRequestException ex)
+        {
+            _logger.LogWarning(ex, "Shop UPI QR upload request failed for profile user {UserId}.", userId);
+            return null;
+        }
+
+        return $"{baseUrl}/storage/v1/object/public/pharmacy-upi-qr/{escapedPath}";
+    }
+
+    private async Task DeleteUpiQrCodeObjectAsync(
+        string? publicUrl,
+        Guid userId,
+        CancellationToken cancellationToken)
+    {
+        if (string.IsNullOrWhiteSpace(publicUrl))
+            return;
+
+        var configuration = HttpContext.RequestServices.GetRequiredService<IConfiguration>();
+        var baseUrl = configuration["Supabase:Url"]?.TrimEnd('/');
+        var anonKey = configuration["Supabase:AnonKey"];
+        if (string.IsNullOrWhiteSpace(baseUrl) || string.IsNullOrWhiteSpace(anonKey) ||
+            !Uri.TryCreate(baseUrl, UriKind.Absolute, out var configuredUri) ||
+            !Uri.TryCreate(publicUrl, UriKind.Absolute, out var publicUri) ||
+            !string.Equals(configuredUri.Authority, publicUri.Authority, StringComparison.OrdinalIgnoreCase))
+            return;
+
+        const string publicObjectPrefix = "/storage/v1/object/public/pharmacy-upi-qr/";
+        var prefixIndex = publicUri.AbsolutePath.IndexOf(publicObjectPrefix, StringComparison.Ordinal);
+        if (prefixIndex < 0)
+            return;
+
+        var encodedObjectPath = publicUri.AbsolutePath[(prefixIndex + publicObjectPrefix.Length)..];
+        var pathSegments = encodedObjectPath.Split('/');
+        if (pathSegments.Length != 3 ||
+            !string.Equals(Uri.UnescapeDataString(pathSegments[0]), userId.ToString("D"), StringComparison.OrdinalIgnoreCase) ||
+            !string.Equals(Uri.UnescapeDataString(pathSegments[1]), "upi-qr", StringComparison.Ordinal))
+            return;
+
+        var objectPath = string.Join("/", pathSegments.Select(Uri.UnescapeDataString));
+        var client = _httpClientFactory.CreateClient();
+        using var request = new HttpRequestMessage(
+            HttpMethod.Delete,
+            $"{baseUrl}/storage/v1/object/pharmacy-upi-qr");
+        request.Headers.Add("apikey", anonKey);
+        request.Headers.Authorization = new AuthenticationHeaderValue(
+            "Bearer",
+            HttpContext.Session.GetString("SupabaseAccessToken"));
+        request.Content = JsonContent.Create(new { prefixes = new[] { objectPath } });
+
+        try
+        {
+            using var response = await client.SendAsync(request, cancellationToken);
+            if (!response.IsSuccessStatusCode &&
+                response.StatusCode != System.Net.HttpStatusCode.NotFound)
+            {
+                _logger.LogWarning(
+                    "Old shop UPI QR cleanup failed with status {StatusCode} for profile user {UserId}.",
+                    response.StatusCode,
+                    userId);
+            }
+        }
+        catch (HttpRequestException ex)
+        {
+            _logger.LogWarning(ex, "Old shop UPI QR cleanup request failed for profile user {UserId}.", userId);
+        }
     }
 
     private async Task<string?> UploadProfilePhotoAsync(
