@@ -37,6 +37,9 @@ public sealed class Profile
     [Column("dashboard_background_url")]
     public string? DashboardBackgroundUrl { get; set; }
 
+    [Column("upi_qr_code_url")]
+    public string? UpiQrCodeUrl { get; set; }
+
     [Column("subscription_plan")]
     public string SubscriptionPlan { get; set; } = "free";
 
