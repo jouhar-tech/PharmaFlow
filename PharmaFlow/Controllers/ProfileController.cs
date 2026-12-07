@@ -2,6 +2,7 @@ using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
 using System.Net.Http.Headers;
 using System.Net.Http.Json;
+using System.Globalization;
 using PharmaFlow.Data;
 using PharmaFlow.Filters;
 using PharmaFlow.Models;
@@ -372,6 +373,92 @@ public sealed class ProfileController : Controller
 
     [HttpGet]
     public IActionResult UnlimitedPlan() => View();
+
+    [HttpPost]
+    [ValidateAntiForgeryToken]
+    public async Task<IActionResult> RequestSubscription(
+        string? plan,
+        CancellationToken cancellationToken)
+    {
+        if (IsStaff())
+            return Forbid();
+
+        var profile = await GetCurrentProfileAsync(cancellationToken);
+        if (profile is null)
+            return RedirectToAction("Login", "Account");
+
+        // The browser submits only a plan key. Price, duration and bonus are
+        // resolved here so client-side edits cannot change the requested offer.
+        (string Name, string Price, string Duration, string Bonus)? selectedPlan =
+            (plan ?? string.Empty).Trim().ToLowerInvariant() switch
+            {
+                "monthly" => ("Monthly", "₹299", "1 month", "No extra days"),
+                "six-month" => ("6 Month", "₹1,699", "6 months", "10 additional days"),
+                "annual" => ("Annual", "₹3,299", "12 months", "1 additional month"),
+                _ => null
+            };
+
+        if (selectedPlan is null)
+        {
+            TempData["SubscriptionRequestError"] = "Please select one of the available subscription plans.";
+            return RedirectToAction(nameof(UnlimitedPlan));
+        }
+
+        var planDetails = selectedPlan.Value;
+        var customerName = !string.IsNullOrWhiteSpace(profile.FullName)
+            ? profile.FullName.Trim()
+            : profile.Username;
+        var businessName = string.IsNullOrWhiteSpace(profile.BusinessName)
+            ? "Not provided"
+            : profile.BusinessName.Trim();
+        var phoneNumber = string.IsNullOrWhiteSpace(profile.PhoneNumber)
+            ? "Not provided"
+            : profile.PhoneNumber.Trim();
+        var email = string.IsNullOrWhiteSpace(profile.Email)
+            ? "Not provided"
+            : profile.Email.Trim();
+        var currentPlan = string.IsNullOrWhiteSpace(profile.SubscriptionPlan)
+            ? "Not set"
+            : profile.SubscriptionPlan.Trim();
+        var currentPlanEnd = profile.SubscriptionEndsAt?.ToString("dd MMM yyyy", CultureInfo.InvariantCulture)
+            ?? "Not set";
+
+        var indiaTimeZone = TimeZoneInfo.FindSystemTimeZoneById(
+            OperatingSystem.IsWindows() ? "India Standard Time" : "Asia/Kolkata");
+        var requestedAt = TimeZoneInfo.ConvertTimeFromUtc(DateTime.UtcNow, indiaTimeZone)
+            .ToString("dd MMM yyyy, hh:mm tt", CultureInfo.InvariantCulture);
+
+        var message = string.Join("\n",
+        [
+            "*PHARMAHEX — SUBSCRIPTION ENQUIRY*",
+            string.Empty,
+            "*Customer details*",
+            $"Name: {customerName}",
+            $"Pharmacy: {businessName}",
+            $"PharmaHex Profile ID: {profile.Id}",
+            $"Registered phone: {phoneNumber}",
+            $"Email: {email}",
+            string.Empty,
+            "*Selected subscription plan*",
+            $"Plan: {planDetails.Name}",
+            $"Price: {planDetails.Price}",
+            $"Base validity: {planDetails.Duration}",
+            $"Extra access: {planDetails.Bonus}",
+            string.Empty,
+            "*Current account details*",
+            $"Current plan: {currentPlan}",
+            $"Current plan end date: {currentPlanEnd}",
+            $"Request time: {requestedAt} IST",
+            string.Empty,
+            "I would like to discuss the payment process and subscription activation. Please contact me.",
+            string.Empty,
+            "Note: This is a subscription request only. No payment has been made through the app."
+        ]);
+
+        const string whatsappBusinessNumber = "919611678864";
+        var whatsappUrl = $"https://wa.me/{whatsappBusinessNumber}?text={Uri.EscapeDataString(message)}";
+        return Redirect(whatsappUrl);
+    }
 
     [HttpPost]
     [ValidateAntiForgeryToken]
