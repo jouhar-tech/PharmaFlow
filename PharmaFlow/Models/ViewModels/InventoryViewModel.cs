@@ -31,4 +31,5 @@ public sealed class InventoryItemViewModel
     public decimal StockValue { get; init; }
     public bool IsLowStock { get; init; }
     public bool IsExpiring { get; init; }
+    public int SourceEntryCount { get; init; } = 1;
 }
