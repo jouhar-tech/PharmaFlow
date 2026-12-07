@@ -457,58 +457,65 @@ public sealed class InventoryController : Controller
                     .ThenBy(batch => batch.BatchId)
                     .FirstOrDefault();
 
-                if (matchingBatch is null)
-                {
-                    var matchingBatchIsQuarantined = sameProductBatchCandidates.Any(batch =>
-                        batch.ExpiryDate == model.ExpiryDate &&
-                        batch.SellingUnitPrice == requestedSellingPrice &&
-                        batch.IsQuarantined);
+                var matchingBatchIsQuarantined = sameProductBatchCandidates.Any(batch =>
+                    batch.ExpiryDate == model.ExpiryDate &&
+                    batch.SellingUnitPrice == requestedSellingPrice &&
+                    batch.IsQuarantined);
 
+                if (matchingBatch is null && matchingBatchIsQuarantined)
+                {
                     await transaction.RollbackAsync(CancellationToken.None);
                     ModelState.AddModelError(
                         nameof(model.BatchNumber),
-                        matchingBatchIsQuarantined
-                            ? "This batch is quarantined and cannot receive additional stock."
-                            : "This product batch already exists with a different expiry date or selling price. Verify the batch details before adding stock.");
+                        "This batch is quarantined and cannot receive additional stock.");
                     return View(model);
                 }
 
-                if (matchingBatch.QuantityOnHand + requestedQuantity > 999_999_999m)
+                // Same product and batch number with a different expiry or selling
+                // price remains a separate stock entry. Only exact matches merge.
+                if (matchingBatch is not null)
                 {
-                    await transaction.RollbackAsync(CancellationToken.None);
-                    ModelState.AddModelError(
-                        nameof(model.Quantity),
-                        "The resulting batch quantity exceeds the supported limit.");
-                    return View(model);
+                    if (matchingBatch.QuantityOnHand + requestedQuantity > 999_999_999m)
+                    {
+                        await transaction.RollbackAsync(CancellationToken.None);
+                        ModelState.AddModelError(
+                            nameof(model.Quantity),
+                            "The resulting batch quantity exceeds the supported limit.");
+                        return View(model);
+                    }
+
+                    // If this request created a catalogue Product row but an equivalent
+                    // manual Product already owns the batch, discard the unused new row.
+                    if (productWasCreatedForRequest && product.ProductId != matchingBatch.ProductId)
+                        _dbContext.Products.Remove(product);
+
+                    matchingBatch.QuantityOnHand = decimal.Round(
+                        matchingBatch.QuantityOnHand + requestedQuantity,
+                        2,
+                        MidpointRounding.AwayFromZero);
+                    matchingBatch.IsActive = true;
+                    matchingBatch.Product.IsActive = true;
+                    matchingBatch.UpdatedAt = DateTime.UtcNow;
+                    matchingBatch.Product.UpdatedAt = DateTime.UtcNow;
+
+                    await _dbContext.SaveChangesAsync(cancellationToken);
+                    await transaction.CommitAsync(cancellationToken);
+
+                    TempData["InventoryMessage"] =
+                        $"Added {requestedQuantity:0.##} units to existing batch {matchingBatch.BatchNumber}.";
+                    return RedirectToAction(nameof(Index));
                 }
-
-                // If this request created a catalogue Product row but an equivalent
-                // manual Product already owns the batch, discard the unused new row.
-                if (productWasCreatedForRequest && product.ProductId != matchingBatch.ProductId)
-                    _dbContext.Products.Remove(product);
-
-                matchingBatch.QuantityOnHand = decimal.Round(
-                    matchingBatch.QuantityOnHand + requestedQuantity,
-                    2,
-                    MidpointRounding.AwayFromZero);
-                matchingBatch.IsActive = true;
-                matchingBatch.Product.IsActive = true;
-                matchingBatch.UpdatedAt = DateTime.UtcNow;
-                matchingBatch.Product.UpdatedAt = DateTime.UtcNow;
-
-                await _dbContext.SaveChangesAsync(cancellationToken);
-                await transaction.CommitAsync(cancellationToken);
-
-                TempData["InventoryMessage"] =
-                    $"Added {requestedQuantity:0.##} units to existing batch {matchingBatch.BatchNumber}.";
-                return RedirectToAction(nameof(Index));
             }
 
+            var requestedSellingPriceForDuplicateCheck =
+                decimal.Round(model.Mrp, 2, MidpointRounding.AwayFromZero);
             var duplicateBatchNumber = await _dbContext.ProductBatches
                 .AsNoTracking()
                 .AnyAsync(
                     batch => batch.ProductId == product.ProductId &&
-                             batch.BatchNumber.ToLower() == suppliedBatchNumber.ToLower(),
+                             batch.BatchNumber.Trim().ToLower() == suppliedBatchNumber.ToLower() &&
+                             batch.ExpiryDate == model.ExpiryDate &&
+                             batch.SellingUnitPrice == requestedSellingPriceForDuplicateCheck,
                     cancellationToken);
 
             if (duplicateBatchNumber)
