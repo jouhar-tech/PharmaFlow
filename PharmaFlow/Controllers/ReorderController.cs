@@ -283,7 +283,10 @@ public sealed class ReorderController : Controller
                 item.ProductName,
                 item.GenericName,
                 item.BrandName,
-                item.Barcode
+                item.Barcode,
+                item.DosageForm,
+                item.Strength,
+                item.PackSize
             })
             .SingleOrDefaultAsync(cancellationToken);
 
@@ -295,27 +298,71 @@ public sealed class ReorderController : Controller
             return NotFound();
         }
 
-        var alreadySavedItemId = await _dbContext.ReorderListItems
+        var productIdentityKey = InventoryStockGrouping.CreateProductIdentityKey(
+            product.CatalogId,
+            product.Barcode,
+            product.ProductName,
+            product.GenericName,
+            product.BrandName,
+            product.DosageForm,
+            product.Strength,
+            product.PackSize);
+
+        var matchingProductIds = await _dbContext.Products
             .AsNoTracking()
+            .Where(item => item.ProfileId == profileId && item.IsActive)
+            .Select(item => new
+            {
+                item.ProductId,
+                item.CatalogId,
+                item.ProductName,
+                item.GenericName,
+                item.BrandName,
+                item.Barcode,
+                item.DosageForm,
+                item.Strength,
+                item.PackSize
+            })
+            .ToListAsync(cancellationToken);
+
+        var groupedProductIds = matchingProductIds
+            .Where(item => InventoryStockGrouping.CreateProductIdentityKey(
+                item.CatalogId,
+                item.Barcode,
+                item.ProductName,
+                item.GenericName,
+                item.BrandName,
+                item.DosageForm,
+                item.Strength,
+                item.PackSize) == productIdentityKey)
+            .Select(item => item.ProductId)
+            .Distinct()
+            .ToArray();
+
+        var savedReorderItems = await _dbContext.ReorderListItems
+            .AsNoTracking()
+            .Include(item => item.Product)
             .Where(item => item.ProfileId == profileId)
-            .Where(item =>
-                item.ProductId == productId ||
-                (item.ProductId == null &&
-                    ((product.CatalogId.HasValue && item.CatalogId == product.CatalogId) ||
-                     (!string.IsNullOrWhiteSpace(product.Barcode) &&
-                        item.Barcode != null &&
-                        item.Barcode.ToLower() == product.Barcode.ToLower()) ||
-                     (item.ProductName != null &&
-                        item.ProductName.ToLower() == product.ProductName.ToLower()))))
-            .Select(item => (long?)item.ReorderListItemId)
-            .FirstOrDefaultAsync(cancellationToken);
+            .ToListAsync(cancellationToken);
+
+        var alreadySavedItemId = savedReorderItems
+            .FirstOrDefault(item =>
+                (item.ProductId.HasValue && groupedProductIds.Contains(item.ProductId.Value)) ||
+                InventoryStockGrouping.CreateProductIdentityKey(
+                    item.CatalogId ?? item.Product?.CatalogId,
+                    item.Barcode ?? item.Product?.Barcode,
+                    item.Product?.ProductName ?? item.ProductName,
+                    item.Product?.GenericName ?? item.GenericName,
+                    item.Product?.BrandName ?? item.BrandName,
+                    item.Product?.DosageForm,
+                    item.Product?.Strength,
+                    item.Product?.PackSize) == productIdentityKey)
+            ?.ReorderListItemId;
 
         if (alreadySavedItemId.HasValue)
         {
             const string duplicateMessage = "Product already added to Reorder List";
-            var currentCount = await _dbContext.ReorderListItems
-                .AsNoTracking()
-                .CountAsync(item => item.ProfileId == profileId, cancellationToken);
+            var currentCount = savedReorderItems.Count;
 
             if (isAjaxRequest)
                 return Json(new
@@ -334,7 +381,7 @@ public sealed class ReorderController : Controller
         var currentQuantity = await _dbContext.ProductBatches
             .AsNoTracking()
             .Where(batch =>
-                batch.ProductId == productId &&
+                groupedProductIds.Contains(batch.ProductId) &&
                 batch.IsActive &&
                 !batch.IsQuarantined &&
                 batch.QuantityOnHand > 0)
@@ -352,7 +399,6 @@ public sealed class ReorderController : Controller
             QuantityWhenAdded = currentQuantity,
             CreatedAt = DateTime.UtcNow
         };
-
         _dbContext.ReorderListItems.Add(reorderItem);
 
         try
