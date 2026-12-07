@@ -15,25 +15,113 @@
         <h1 data-i18n="more">More</h1>
     </header>
 
-    <a asp-controller="Profile" asp-action="Account"
-       class="more-mobile-profile-card more-mobile-profile-card-link"
-       aria-label="Open My Profile"
-       title="Open My Profile">
-        <div class="more-mobile-business">
-            <h2>@Model.BusinessName</h2>
-            <span>PharmaHex</span>
-        </div>
-        <div class="more-mobile-avatar">
-            @if (!string.IsNullOrWhiteSpace(Model.ProfilePhotoUrl))
+    <section class="more-mobile-profile-card" aria-label="Pharmacy and subscription">
+        <a asp-controller="Profile" asp-action="Account"
+           class="more-mobile-profile-identity more-mobile-profile-card-link"
+           aria-label="Open My Profile"
+           title="Open My Profile">
+            <div class="more-mobile-business">
+                <span class="more-mobile-business-kicker">YOUR PHARMACY</span>
+                <h2>@Model.BusinessName</h2>
+                <span class="more-mobile-brand-pill">PharmaHex</span>
+            </div>
+            <div class="more-mobile-avatar">
+                @if (!string.IsNullOrWhiteSpace(Model.ProfilePhotoUrl))
+                {
+                    <img class="more-mobile-profile-photo" src="@Model.ProfilePhotoUrl" alt="@Model.Username profile photo" />
+                }
+                else
+                {
+                    @((Model.Username.Length > 0 ? Model.Username[0] : 'U').ToString().ToUpperInvariant())
+                }
+            </div>
+            <span class="more-mobile-profile-chevron" aria-hidden="true">›</span>
+        </a>
+
+        <section class="more-mobile-subscription-panel" aria-label="Subscription status">
+            @if (Model.IsPremiumPlanActive)
             {
-                <img class="more-mobile-profile-photo" src="@Model.ProfilePhotoUrl" alt="@Model.Username profile photo" />
+                <div class="more-mobile-plan-top">
+                    <div class="more-mobile-plan-title">
+                        <span class="more-mobile-plan-eyebrow">YOUR PLAN</span>
+                        <strong>PharmaHex Premium</strong>
+                    </div>
+                    <span class="more-mobile-plan-status is-active">
+                        <span aria-hidden="true">✓</span> ACTIVE
+                    </span>
+                </div>
+                <div class="more-mobile-plan-footer">
+                    <span class="more-mobile-plan-date">
+                        <small>Premium access</small>
+                        <strong>@(Model.PremiumEndsAt.HasValue ? $"Valid until {Model.PremiumEndsAt.Value.ToString("dd MMM yyyy")}" : "Unlimited · No expiry")</strong>
+                    </span>
+                    <a asp-controller="Profile" asp-action="UnlimitedPlan" class="more-mobile-plan-action">View plans</a>
+                </div>
+            }
+            else if (Model.IsTrialActive)
+            {
+                <div class="more-mobile-plan-top">
+                    <div class="more-mobile-plan-title">
+                        <span class="more-mobile-plan-eyebrow">INTRODUCTORY ACCESS</span>
+                        <strong>Free trial</strong>
+                    </div>
+                    <div class="more-mobile-plan-days">
+                        <strong>@Model.TrialDaysRemaining</strong>
+                        <span>days left</span>
+                    </div>
+                </div>
+                <div class="more-mobile-trial-progress"
+                     role="progressbar"
+                     aria-label="Trial time remaining"
+                     aria-valuemin="0"
+                     aria-valuemax="30"
+                     aria-valuenow="@Model.TrialDaysRemaining">
+                    <span style="width:@(Model.TrialProgressPercent)%"></span>
+                </div>
+                <div class="more-mobile-plan-footer">
+                    <span class="more-mobile-plan-date">
+                        <small>Free trial ends</small>
+                        <strong>@Model.TrialEndsAt?.ToString("dd MMM yyyy")</strong>
+                    </span>
+                    <a asp-controller="Profile" asp-action="UnlimitedPlan" class="more-mobile-plan-action">Upgrade</a>
+                </div>
+            }
+            else if (Model.IsPremiumPlanExpired)
+            {
+                <div class="more-mobile-plan-top">
+                    <div class="more-mobile-plan-title">
+                        <span class="more-mobile-plan-eyebrow">SUBSCRIPTION STATUS</span>
+                        <strong>Premium access ended</strong>
+                    </div>
+                    <span class="more-mobile-plan-status is-ended">EXPIRED</span>
+                </div>
+                <div class="more-mobile-plan-footer">
+                    <span class="more-mobile-plan-date">
+                        <small>Access ended</small>
+                        <strong>@Model.PremiumEndsAt?.ToString("dd MMM yyyy")</strong>
+                    </span>
+                    <a asp-controller="Profile" asp-action="UnlimitedPlan" class="more-mobile-plan-action">View plans</a>
+                </div>
             }
             else
             {
-                @((Model.Username.Length > 0 ? Model.Username[0] : 'U').ToString().ToUpperInvariant())
+                <div class="more-mobile-plan-top">
+                    <div class="more-mobile-plan-title">
+                        <span class="more-mobile-plan-eyebrow">SUBSCRIPTION STATUS</span>
+                        <strong>Free plan</strong>
+                    </div>
+                    <span class="more-mobile-plan-status is-ended">TRIAL ENDED</span>
+                </div>
+                <div class="more-mobile-plan-footer">
+                    <span class="more-mobile-plan-date">
+                        <small>Your free trial ended</small>
+                        <strong>@Model.TrialEndsAt?.ToString("dd MMM yyyy")</strong>
+                    </span>
+                    <a asp-controller="Profile" asp-action="UnlimitedPlan" class="more-mobile-plan-action">Explore plans</a>
+                </div>
             }
-        </div>
-    </a>
+        </section>
+    </section>
 
     <section class="more-mobile-menu-card">
         @if (!string.Equals(Context.Session.GetString("UserRole"), "Staff", StringComparison.OrdinalIgnoreCase))
