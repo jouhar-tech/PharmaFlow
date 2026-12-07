@@ -1,0 +1,121 @@
+@* Shared Add Stock options sheet used by both Dashboard and Stocks. *@
+<div class="inventory-add-item-modal" id="inventoryAddItemModal" hidden>
+    <div class="inventory-add-item-backdrop" id="inventoryAddItemBackdrop"></div>
+    <section class="inventory-add-item-panel"
+             role="dialog"
+             aria-modal="true"
+             aria-labelledby="inventoryAddItemTitle">
+        <header class="inventory-add-item-panel-header">
+            <div>
+                <span class="inventory-add-item-eyebrow" data-i18n="addItemButton">Add Item</span>
+                <h2 id="inventoryAddItemTitle" data-i18n="addItemModalTitle">How would you like to add an item?</h2>
+                <p data-i18n="addItemModalDescription">Choose the quickest way to add a product or stock to your inventory.</p>
+            </div>
+            <button type="button"
+                    class="inventory-add-item-close"
+                    id="inventoryAddItemClose"
+                    data-i18n-attr="aria-label:closeAddItemOptions">×</button>
+        </header>
+
+        <div class="inventory-add-item-options">
+            <a asp-controller="Inventory" asp-action="AddItem" class="inventory-add-item-option inventory-option-custom">
+                <span class="inventory-add-item-option-icon" aria-hidden="true">
+                    <svg viewBox="0 0 24 24" fill="none"><path d="M12 5v14M5 12h14"/><rect x="3.5" y="3.5" width="17" height="17" rx="4"/></svg>
+                </span>
+                <span>
+                    <strong data-i18n="addCustomProduct">Add Custom Product</strong>
+                    <small data-i18n="addCustomProductHint">Create a product manually and enter its stock details.</small>
+                </span>
+                <span class="inventory-add-item-option-arrow" aria-hidden="true">›</span>
+            </a>
+
+            <a asp-controller="Inventory" asp-action="SearchProducts" class="inventory-add-item-option inventory-option-search">
+                <span class="inventory-add-item-option-icon" aria-hidden="true">
+                    <svg viewBox="0 0 24 24" fill="none"><circle cx="10.8" cy="10.8" r="6.3"/><path d="m16 16 4.5 4.5"/><path d="M8 10.8h5.6M10.8 8v5.6"/></svg>
+                </span>
+                <span>
+                    <strong data-i18n="searchProductAll">Search Product from All Products</strong>
+                    <small data-i18n="searchProductAllHint">Find medicines, cosmetics and other products that are not currently in your inventory.</small>
+                </span>
+                <span class="inventory-add-item-option-arrow" aria-hidden="true">›</span>
+            </a>
+
+            <button type="button"
+                    id="inventoryScanInvoiceTrigger"
+                    class="inventory-add-item-option inventory-option-invoice">
+                <span class="inventory-add-item-option-icon" aria-hidden="true">
+                    <svg viewBox="0 0 24 24" fill="none"><path d="M7 3.5h10v17H7z"/><path d="M9.5 7.5h5M9.5 10.5h5M9.5 13.5h3"/></svg>
+                </span>
+                <span>
+                    <strong data-i18n="scanInvoice">Scan Invoice</strong>
+                    <small data-i18n="scanInvoiceOptionHint">Scan multiple supplier invoice pages with your camera and extract stock details.</small>
+                </span>
+                <span class="inventory-add-item-option-arrow" aria-hidden="true">›</span>
+            </button>
+
+            <button type="button"
+                    id="inventoryUploadInvoiceTrigger"
+                    class="inventory-add-item-option inventory-option-upload">
+                <span class="inventory-add-item-option-icon" aria-hidden="true">
+                    <svg viewBox="0 0 24 24" fill="none"><path d="M7 3.5h10v17H7z"/><path d="M12 16V8M9.2 10.8 12 8l2.8 2.8"/></svg>
+                </span>
+                <span>
+                    <strong data-i18n="uploadInvoice">Upload Invoice</strong>
+                    <small data-i18n="uploadInvoiceOptionHint">Upload multiple invoice images or PDFs and extract product details.</small>
+                </span>
+                <span class="inventory-add-item-option-arrow" aria-hidden="true">›</span>
+            </button>
+        </div>
+
+        <button type="button"
+                class="inventory-add-item-cancel"
+                id="inventoryAddItemCancel"
+                data-i18n="cancel">Cancel</button>
+    </section>
+</div>
+
+<script>
+(() => {
+    const modal = document.getElementById("inventoryAddItemModal");
+    const triggers = document.querySelectorAll(".inventory-add-item-trigger");
+    const close = document.getElementById("inventoryAddItemClose");
+    const backdrop = document.getElementById("inventoryAddItemBackdrop");
+    const cancel = document.getElementById("inventoryAddItemCancel");
+    const scanInvoice = document.getElementById("inventoryScanInvoiceTrigger");
+    const uploadInvoice = document.getElementById("inventoryUploadInvoiceTrigger");
+
+    if (!modal || triggers.length === 0) return;
+
+    let lastFocused = null;
+
+    const setOpen = open => {
+        modal.hidden = !open;
+        document.body.classList.toggle("inventory-add-item-open", open);
+
+        if (open) {
+            lastFocused = document.activeElement;
+            close?.focus();
+        } else {
+            lastFocused?.focus?.();
+        }
+    };
+
+    triggers.forEach(trigger => {
+        trigger.addEventListener("click", event => {
+            event.preventDefault();
+            setOpen(true);
+        });
+    });
+
+    close?.addEventListener("click", () => setOpen(false));
+    backdrop?.addEventListener("click", () => setOpen(false));
+    cancel?.addEventListener("click", () => setOpen(false));
+    scanInvoice?.addEventListener("click", () => setOpen(false));
+    uploadInvoice?.addEventListener("click", () => setOpen(false));
+
+    document.addEventListener("keydown", event => {
+        if (event.key === "Escape" && !modal.hidden)
+            setOpen(false);
+    });
+})();
+</script>

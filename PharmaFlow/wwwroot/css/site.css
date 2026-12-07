@@ -19533,3 +19533,18 @@ body.theme-dark .billing-upi-qr-image-wrap {
     display: none !important;
   }
 }
+
+
+/* Dashboard Add Stock now opens the shared Stocks options sheet. */
+.home-mobile-quick-action.inventory-add-item-trigger {
+  width: 100%;
+  appearance: none;
+  -webkit-appearance: none;
+  font: inherit;
+  text-align: center;
+}
+@media (min-width: 768px) {
+  .home-desktop-action-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
