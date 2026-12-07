@@ -206,12 +206,12 @@
         <section class="home-mobile-quick-actions" aria-labelledby="homeQuickActionsHeading">
             <h2 id="homeQuickActionsHeading" data-i18n="quickActions">Quick Actions</h2>
             <div class="home-mobile-quick-actions-grid">
-                <label class="home-mobile-quick-action" for="dashboardUploadInput">
+                <button type="button" class="home-mobile-quick-action inventory-add-item-trigger" aria-haspopup="dialog" aria-controls="inventoryAddItemModal">
                     <span class="home-mobile-action-icon">
                         <svg viewBox="0 0 64 64"><rect x="12" y="11" width="33" height="39" rx="4"/><rect x="20" y="19" width="33" height="39" rx="4"/><path d="M28 28h16M28 35h13M37 48v-9M33 43l4-4 4 4"/></svg>
                     </span>
                     <strong data-i18n="addStock">Add Stock</strong>
-                </label>
+                </button>
 
                 <a class="home-mobile-quick-action" asp-controller="Billing" asp-action="Create">
                     <span class="home-mobile-action-icon">
@@ -221,23 +221,6 @@
                 </a>
             </div>
         </section>
-
-        <button type="button"
-                class="home-mobile-scan-invoice-button"
-                id="dashboardMobileScanInvoiceTrigger"
-                aria-label="Scan multiple supplier invoices">
-            <span class="home-mobile-scan-invoice-icon" aria-hidden="true">
-                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
-                    <path d="M4 7V5a1 1 0 0 1 1-1h2M17 4h2a1 1 0 0 1 1 1v2M20 17v2a1 1 0 0 1-1 1h-2M7 20H5a1 1 0 0 1-1-1v-2"/>
-                    <path d="M8 12h8M12 8v8"/>
-                </svg>
-            </span>
-            <span class="home-mobile-scan-invoice-copy">
-                <strong data-i18n="scanInvoice">Scan Invoice</strong>
-                <small>Scan multiple supplier invoices with your camera</small>
-            </span>
-            <span class="home-mobile-scan-invoice-chevron" aria-hidden="true">›</span>
-        </button>
 
         @if (Model.HasPharmaFlowValue)
         {
@@ -379,14 +362,14 @@
             </div>
 
             <div class="home-desktop-action-grid">
-                <label class="home-desktop-action home-desktop-action-stock" for="dashboardUploadInput">
+                <button type="button" class="home-desktop-action home-desktop-action-stock inventory-add-item-trigger" aria-haspopup="dialog" aria-controls="inventoryAddItemModal">
                     <span class="home-desktop-action-icon" aria-hidden="true">＋</span>
                     <span>
                         <strong data-i18n="addStock">Add Stock</strong>
-                        <small>Upload a supplier invoice</small>
+                        <small>Choose how to add products or import an invoice</small>
                     </span>
                     <span class="home-desktop-action-arrow" aria-hidden="true">›</span>
-                </label>
+                </button>
 
                 <a class="home-desktop-action home-desktop-action-bill" asp-controller="Billing" asp-action="Create">
                     <span class="home-desktop-action-icon" aria-hidden="true">₹</span>
@@ -397,14 +380,6 @@
                     <span class="home-desktop-action-arrow" aria-hidden="true">›</span>
                 </a>
 
-                <button type="button" class="home-desktop-action home-desktop-action-scan" id="dashboardDesktopScanInvoiceTrigger">
-                    <span class="home-desktop-action-icon" aria-hidden="true">⌗</span>
-                    <span>
-                        <strong data-i18n="scanInvoice">Scan Invoice</strong>
-                        <small>Capture with your camera</small>
-                    </span>
-                    <span class="home-desktop-action-arrow" aria-hidden="true">›</span>
-                </button>
             </div>
         </section>
 
@@ -423,6 +398,8 @@
     </div>
 </div>
 
+
+@await Html.PartialAsync("_InventoryAddItemOptions")
 
 @section Scripts {
     <script src="~/js/invoice-capture.js" asp-append-version="true"></script>
