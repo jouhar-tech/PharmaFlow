@@ -181,11 +181,24 @@
     }
 
     .unlimited-plan-select:hover { background: #0d9488; }
+    .unlimited-plan-card-footer form { margin: 0; }
+    .unlimited-plan-select { min-height: 46px; padding: .65rem .75rem; line-height: 1.3; }
+    .unlimited-plan-request-error {
+        margin: 1rem 0 .5rem;
+        padding: .75rem .9rem;
+        border: 1px solid #fecaca;
+        border-radius: .75rem;
+        background: #fef2f2;
+        color: #991b1b;
+        font-size: .82rem;
+        line-height: 1.45;
+    }
 
     .unlimited-plan-note {
         margin: 1rem 0 0;
         color: #94a3b8;
-        font-size: .68rem;
+        font-size: .72rem;
+        line-height: 1.55;
         text-align: center;
     }
 
@@ -243,7 +256,11 @@
                     <span>Access to all PharmaHex features</span>
                 </div>
                 <div class="unlimited-plan-card-footer">
-                    <button type="button" class="unlimited-plan-select">Continue with Monthly</button>
+                    <form asp-controller="Profile" asp-action="RequestSubscription" method="post">
+                        @Html.AntiForgeryToken()
+                        <input type="hidden" name="plan" value="monthly" />
+                        <button type="submit" class="unlimited-plan-select">Request Monthly on WhatsApp</button>
+                    </form>
                 </div>
             </article>
 
@@ -268,7 +285,11 @@
                 </div>
                 <div class="unlimited-plan-bonus">Plus 10 additional days free — enjoy <strong>6 months + 10 days</strong> of access.</div>
                 <div class="unlimited-plan-card-footer">
-                    <button type="button" class="unlimited-plan-select">Continue with 6 Month</button>
+                    <form asp-controller="Profile" asp-action="RequestSubscription" method="post">
+                        @Html.AntiForgeryToken()
+                        <input type="hidden" name="plan" value="six-month" />
+                        <button type="submit" class="unlimited-plan-select">Request 6 Month on WhatsApp</button>
+                    </form>
                 </div>
             </article>
 
@@ -293,11 +314,24 @@
                 </div>
                 <div class="unlimited-plan-bonus">Plus 1 additional month free — enjoy <strong>12 months + 1 month</strong> of access.</div>
                 <div class="unlimited-plan-card-footer">
-                    <button type="button" class="unlimited-plan-select">Continue with Annual</button>
+                    <form asp-controller="Profile" asp-action="RequestSubscription" method="post">
+                        @Html.AntiForgeryToken()
+                        <input type="hidden" name="plan" value="annual" />
+                        <button type="submit" class="unlimited-plan-select">Request Annual on WhatsApp</button>
+                    </form>
                 </div>
             </article>
         </section>
 
-        <p class="unlimited-plan-note">Subscription checkout will be available here once payments are connected.</p>
+        @if (TempData["SubscriptionRequestError"] is string subscriptionRequestError)
+        {
+            <div class="unlimited-plan-request-error" role="alert">@subscriptionRequestError</div>
+        }
+
+        <p class="unlimited-plan-note">
+            Choose a plan to open WhatsApp with your subscription request prefilled.
+            Review the details and tap <strong>Send</strong>. Our team will contact you to discuss payment
+            and activate your plan after payment is confirmed. No payment is collected in the app.
+        </p>
     </div>
 </div>
