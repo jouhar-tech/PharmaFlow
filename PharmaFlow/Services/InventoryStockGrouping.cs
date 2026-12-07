@@ -19,12 +19,12 @@ public static class InventoryStockGrouping
         string? strength,
         string? packSize)
     {
-        if (catalogId.HasValue)
-            return $"catalog:{catalogId.Value.ToString(CultureInfo.InvariantCulture)}";
-
         var normalizedBarcode = Normalize(barcode);
         if (normalizedBarcode.Length > 0)
             return $"barcode:{Part(normalizedBarcode)}";
+
+        if (catalogId.HasValue)
+            return $"catalog:{catalogId.Value.ToString(CultureInfo.InvariantCulture)}";
 
         // Manual products without a catalog ID or barcode use their full identifying
         // medicine details. This avoids merging same-named products with different
