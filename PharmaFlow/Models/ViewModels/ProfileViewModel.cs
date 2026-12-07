@@ -35,4 +35,15 @@ public sealed class ProfileViewModel
     public IFormFile? ProfilePhoto { get; set; }
 
     public string? UpiQrCodeUrl { get; set; }
+
+    // More-page subscription card state. Trial dates are derived from Profile.CreatedAt;
+    // paid access continues to use the existing subscription fields.
+    public bool IsPremiumPlanActive { get; set; }
+    public bool IsPremiumPlanExpired { get; set; }
+    public bool IsTrialActive { get; set; }
+    public bool TrialHasEnded { get; set; }
+    public int TrialDaysRemaining { get; set; }
+    public int TrialProgressPercent { get; set; }
+    public DateTime? TrialEndsAt { get; set; }
+    public DateTime? PremiumEndsAt { get; set; }
 }
