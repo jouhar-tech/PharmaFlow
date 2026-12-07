@@ -693,7 +693,12 @@ public sealed class ReorderController : Controller
                 ProductId = product.ProductId,
                 CatalogId = product.CatalogId,
                 ProductName = product.ProductName,
-                Barcode = product.Barcode
+                GenericName = product.GenericName,
+                BrandName = product.BrandName,
+                Barcode = product.Barcode,
+                DosageForm = product.DosageForm,
+                Strength = product.Strength,
+                PackSize = product.PackSize
             })
             .ToListAsync(cancellationToken);
     }
@@ -737,6 +742,11 @@ public sealed class ReorderController : Controller
         public long ProductId { get; init; }
         public long? CatalogId { get; init; }
         public string ProductName { get; init; } = string.Empty;
+        public string? GenericName { get; init; }
+        public string? BrandName { get; init; }
         public string? Barcode { get; init; }
+        public string? DosageForm { get; init; }
+        public string? Strength { get; init; }
+        public string? PackSize { get; init; }
     }
 }
