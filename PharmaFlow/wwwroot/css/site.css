@@ -19547,3 +19547,59 @@ body.theme-dark .billing-upi-qr-image-wrap {
 body.theme-dark .inventory-merged-source-note {
     color: #83d8c9;
 }
+
+
+/* Source entries behind a grouped inventory card remain individually manageable. */
+.inventory-grouped-source-card > p {
+    margin: -.25rem 0 .85rem;
+    color: #64748b;
+    font-size: .76rem;
+    line-height: 1.45;
+}
+.inventory-grouped-source-list {
+    display: grid;
+    gap: .5rem;
+}
+.inventory-grouped-source-list a {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: .75rem;
+    padding: .7rem .8rem;
+    border: 1px solid #d9e9e5;
+    border-radius: .75rem;
+    background: #f7fbfa;
+    color: #174d46;
+    text-decoration: none;
+}
+.inventory-grouped-source-list a > span:first-child {
+    display: grid;
+    min-width: 0;
+    gap: .15rem;
+}
+.inventory-grouped-source-list a strong {
+    overflow-wrap: anywhere;
+    font-size: .78rem;
+}
+.inventory-grouped-source-list a small {
+    color: #718096;
+    font-size: .69rem;
+}
+.inventory-grouped-source-qty {
+    flex: 0 0 auto;
+    color: #0f766e;
+    font-size: .75rem;
+    font-weight: 850;
+}
+body.theme-dark .inventory-grouped-source-card > p,
+body.theme-dark .inventory-grouped-source-list a small {
+    color: #a8b5c5;
+}
+body.theme-dark .inventory-grouped-source-list a {
+    border-color: #31534e;
+    background: #132d2a;
+    color: #e0f7f1;
+}
+body.theme-dark .inventory-grouped-source-qty {
+    color: #8be0cd;
+}
