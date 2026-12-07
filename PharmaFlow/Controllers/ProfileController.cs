@@ -507,15 +507,13 @@ public sealed class ProfileController : Controller
             profile.SubscriptionPlan,
             "unlimited",
             StringComparison.OrdinalIgnoreCase);
-        var startsAtUtc = profile.SubscriptionStartsAt.HasValue
-            ? NormalizeUtc(profile.SubscriptionStartsAt.Value)
-            : (DateTime?)null;
         var endsAtUtc = profile.SubscriptionEndsAt.HasValue
             ? NormalizeUtc(profile.SubscriptionEndsAt.Value)
             : (DateTime?)null;
 
+        // Match the existing Admin subscription-status rule: an Unlimited plan is
+        // active until its end date; a null end date means no expiry.
         var isPremiumActive = hasUnlimitedPlan &&
-                              (!startsAtUtc.HasValue || startsAtUtc.Value <= nowUtc) &&
                               (!endsAtUtc.HasValue || endsAtUtc.Value >= nowUtc);
         var isPremiumExpired = hasUnlimitedPlan &&
                                endsAtUtc.HasValue &&
