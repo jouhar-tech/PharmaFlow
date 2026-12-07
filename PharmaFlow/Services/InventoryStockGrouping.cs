@@ -19,6 +19,15 @@ public static class InventoryStockGrouping
         string? strength,
         string? packSize)
     {
+        var normalizedProductName = Normalize(productName);
+        if (normalizedProductName.Length > 0)
+        {
+            // ProductName is the shared identity across manual and catalog-created
+            // records. A catalog ID or barcode may exist on only one duplicate row,
+            // so those fields must not split an otherwise identical medicine name.
+            return $"name:{Part(normalizedProductName)}";
+        }
+
         var normalizedBarcode = Normalize(barcode);
         if (normalizedBarcode.Length > 0)
             return $"barcode:{Part(normalizedBarcode)}";
@@ -26,11 +35,8 @@ public static class InventoryStockGrouping
         if (catalogId.HasValue)
             return $"catalog:{catalogId.Value.ToString(CultureInfo.InvariantCulture)}";
 
-        // Manual products without a catalog ID or barcode use their full identifying
-        // medicine details. This avoids merging same-named products with different
-        // brands, strengths, dosage forms or pack sizes.
-        return "manual:" +
-               Part(Normalize(productName)) +
+        // Last-resort identity for legacy rows without a product name.
+        return "unnamed:" +
                Part(Normalize(genericName)) +
                Part(Normalize(brandName)) +
                Part(Normalize(dosageForm)) +
