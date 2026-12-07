@@ -19533,3 +19533,17 @@ body.theme-dark .billing-upi-qr-image-wrap {
     display: none !important;
   }
 }
+
+
+/* Combined inventory rows are displayed as one product-and-batch card. */
+.inventory-merged-source-note {
+    display: block;
+    margin-top: .22rem;
+    color: #0f766e;
+    font-size: .66rem;
+    font-weight: 750;
+    line-height: 1.35;
+}
+body.theme-dark .inventory-merged-source-note {
+    color: #83d8c9;
+}
