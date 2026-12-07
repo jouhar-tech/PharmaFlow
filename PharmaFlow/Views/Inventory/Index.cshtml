@@ -108,6 +108,10 @@
                                 <div class="inventory-product-heading">
                                     <h2>@item.ProductName</h2>
                                     <span>Batch : @item.BatchNumber</span>
+                                    @if (item.SourceEntryCount > 1)
+                                    {
+                                        <small class="inventory-merged-source-note">Combined from @item.SourceEntryCount matching stock entries</small>
+                                    }
                                 </div>
                             </div>
 
