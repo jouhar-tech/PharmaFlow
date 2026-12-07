@@ -1057,6 +1057,9 @@ public sealed class InventoryController : Controller
                     ProductName = batch.Product.ProductName,
                     GenericName = batch.Product.GenericName,
                     BrandName = batch.Product.BrandName,
+                    DosageForm = batch.Product.DosageForm,
+                    Strength = batch.Product.Strength,
+                    PackSize = batch.Product.PackSize,
                     Barcode = batch.Product.Barcode,
                     BatchNumber = batch.BatchNumber,
                     Quantity = batch.QuantityOnHand,
@@ -1076,48 +1079,76 @@ public sealed class InventoryController : Controller
         reorderQueryStopwatch.Stop();
 
         var mappingStopwatch = Stopwatch.StartNew();
-        var items = rows.Select(row =>
-        {
-            var daysLeft = row.ExpiryDate.DayNumber - today.DayNumber;
-            var isLowStock = row.Quantity < 3;
-            var isExpiring = daysLeft >= 0 && daysLeft <= 90;
-
-            var savedReorderItem = savedReorderItems.FirstOrDefault(saved =>
-                saved.ProductId == row.ProductId ||
-                (!saved.ProductId.HasValue &&
-                    ((row.CatalogId.HasValue &&
-                        (saved.CatalogId == row.CatalogId ||
-                         saved.Product != null && saved.Product.CatalogId == row.CatalogId)) ||
-                     (!string.IsNullOrWhiteSpace(row.Barcode) &&
-                        ((saved.Barcode != null &&
-                          string.Equals(saved.Barcode.Trim(), row.Barcode.Trim(), StringComparison.OrdinalIgnoreCase)) ||
-                         (saved.Product?.Barcode != null &&
-                          string.Equals(saved.Product.Barcode.Trim(), row.Barcode.Trim(), StringComparison.OrdinalIgnoreCase)))) ||
-                     string.Equals(
-                         (saved.Product?.ProductName ?? saved.ProductName ?? string.Empty).Trim(),
-                         row.ProductName.Trim(),
-                         StringComparison.OrdinalIgnoreCase))));
-
-            return new InventoryItemViewModel
+        var items = rows
+            .GroupBy(row => InventoryStockGrouping.CreateBatchGroupKey(
+                InventoryStockGrouping.CreateProductIdentityKey(
+                    row.CatalogId,
+                    row.Barcode,
+                    row.ProductName,
+                    row.GenericName,
+                    row.BrandName,
+                    row.DosageForm,
+                    row.Strength,
+                    row.PackSize),
+                row.BatchNumber,
+                row.ExpiryDate,
+                row.SellingUnitPrice,
+                row.BatchId))
+            .Select(group =>
             {
-                ProductId = row.ProductId,
-                BatchId = row.BatchId,
-                ReorderListItemId = savedReorderItem?.ReorderListItemId,
-                ProductName = row.ProductName,
-                GenericName = row.GenericName,
-                BrandName = row.BrandName,
-                Barcode = row.Barcode,
-                BatchNumber = row.BatchNumber,
-                Quantity = row.Quantity,
-                ReorderLevel = row.ReorderLevel,
-                ExpiryDate = row.ExpiryDate,
-                DaysLeft = daysLeft,
-                SellingUnitPrice = row.SellingUnitPrice,
-                StockValue = row.Quantity * row.SellingUnitPrice,
-                IsLowStock = isLowStock,
-                IsExpiring = isExpiring
-            };
-        }).ToList();
+                var row = group.First();
+                var quantity = group.Sum(item => item.Quantity);
+                var stockValue = group.Sum(item => item.Quantity * item.SellingUnitPrice);
+                var productIds = group.Select(item => item.ProductId).ToHashSet();
+                var productIdentityKey = InventoryStockGrouping.CreateProductIdentityKey(
+                    row.CatalogId,
+                    row.Barcode,
+                    row.ProductName,
+                    row.GenericName,
+                    row.BrandName,
+                    row.DosageForm,
+                    row.Strength,
+                    row.PackSize);
+                var daysLeft = row.ExpiryDate.DayNumber - today.DayNumber;
+                var isLowStock = quantity < 3m;
+                var isExpiring = daysLeft >= 0 && daysLeft <= 90;
+
+                var savedReorderItem = savedReorderItems.FirstOrDefault(saved =>
+                    (saved.ProductId.HasValue && productIds.Contains(saved.ProductId.Value)) ||
+                    InventoryStockGrouping.CreateProductIdentityKey(
+                        saved.CatalogId ?? saved.Product?.CatalogId,
+                        saved.Barcode ?? saved.Product?.Barcode,
+                        saved.Product?.ProductName ?? saved.ProductName,
+                        saved.Product?.GenericName ?? saved.GenericName,
+                        saved.Product?.BrandName ?? saved.BrandName,
+                        saved.Product?.DosageForm,
+                        saved.Product?.Strength,
+                        saved.Product?.PackSize) == productIdentityKey);
+
+                return new InventoryItemViewModel
+                {
+                    ProductId = row.ProductId,
+                    BatchId = row.BatchId,
+                    ReorderListItemId = savedReorderItem?.ReorderListItemId,
+                    ProductName = row.ProductName,
+                    GenericName = row.GenericName,
+                    BrandName = row.BrandName,
+                    Barcode = row.Barcode,
+                    BatchNumber = row.BatchNumber,
+                    Quantity = quantity,
+                    ReorderLevel = row.ReorderLevel,
+                    ExpiryDate = row.ExpiryDate,
+                    DaysLeft = daysLeft,
+                    SellingUnitPrice = row.SellingUnitPrice,
+                    StockValue = stockValue,
+                    IsLowStock = isLowStock,
+                    IsExpiring = isExpiring,
+                    SourceEntryCount = group.Count()
+                };
+            })
+            .OrderBy(item => item.ProductName)
+            .ThenBy(item => item.ExpiryDate)
+            .ToList();
 
         mappingStopwatch.Stop();
         totalStopwatch.Stop();
