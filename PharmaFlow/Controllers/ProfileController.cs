@@ -33,14 +33,17 @@ public sealed class ProfileController : Controller
         if (profile is null)
             return RedirectToAction("Login", "Account");
 
-        return View(new ProfileViewModel
+        var model = new ProfileViewModel
         {
             BusinessName = profile.BusinessName ?? string.Empty,
             Username = profile.Username,
             PhoneNumber = profile.PhoneNumber,
             Email = profile.Email ?? string.Empty,
             ProfilePhotoUrl = profile.ProfilePhotoUrl
-        });
+        };
+
+        PopulateSubscriptionCard(model, profile);
+        return View(model);
     }
 
     [HttpGet]
@@ -477,6 +480,77 @@ public sealed class ProfileController : Controller
         TempData["FeedbackMessage"] = "Thank you. Your feedback has been submitted.";
         return RedirectToAction(nameof(Feedback));
     }
+
+    private static void PopulateSubscriptionCard(ProfileViewModel model, Profile profile)
+    {
+        var nowUtc = DateTime.UtcNow;
+        var indiaTimeZone = TimeZoneInfo.FindSystemTimeZoneById(
+            OperatingSystem.IsWindows() ? "India Standard Time" : "Asia/Kolkata");
+
+        var createdAtUtc = profile.CreatedAt.Kind switch
+        {
+            DateTimeKind.Utc => profile.CreatedAt,
+            DateTimeKind.Local => profile.CreatedAt.ToUniversalTime(),
+            _ => DateTime.SpecifyKind(profile.CreatedAt, DateTimeKind.Utc)
+        };
+        var createdAtIndia = TimeZoneInfo.ConvertTimeFromUtc(createdAtUtc, indiaTimeZone);
+        var todayIndia = DateOnly.FromDateTime(
+            TimeZoneInfo.ConvertTimeFromUtc(nowUtc, indiaTimeZone));
+
+        // Every account receives a 30-calendar-day trial from the account creation
+        // date. This is derived from CreatedAt so existing subscription columns and
+        // manually managed paid-plan dates remain unchanged.
+        var trialEndDate = DateOnly.FromDateTime(createdAtIndia).AddDays(30);
+        var trialDaysRemaining = Math.Max(0, trialEndDate.DayNumber - todayIndia.DayNumber);
+
+        var hasUnlimitedPlan = string.Equals(
+            profile.SubscriptionPlan,
+            "unlimited",
+            StringComparison.OrdinalIgnoreCase);
+        var startsAtUtc = profile.SubscriptionStartsAt.HasValue
+            ? NormalizeUtc(profile.SubscriptionStartsAt.Value)
+            : (DateTime?)null;
+        var endsAtUtc = profile.SubscriptionEndsAt.HasValue
+            ? NormalizeUtc(profile.SubscriptionEndsAt.Value)
+            : (DateTime?)null;
+
+        var isPremiumActive = hasUnlimitedPlan &&
+                              (!startsAtUtc.HasValue || startsAtUtc.Value <= nowUtc) &&
+                              (!endsAtUtc.HasValue || endsAtUtc.Value >= nowUtc);
+        var isPremiumExpired = hasUnlimitedPlan &&
+                               endsAtUtc.HasValue &&
+                               endsAtUtc.Value < nowUtc;
+        var isTrialActive = !hasUnlimitedPlan && trialDaysRemaining > 0;
+
+        model.IsPremiumPlanActive = isPremiumActive;
+        model.IsPremiumPlanExpired = isPremiumExpired;
+        model.IsTrialActive = isTrialActive;
+        model.TrialHasEnded = !hasUnlimitedPlan && trialDaysRemaining == 0;
+        model.TrialDaysRemaining = trialDaysRemaining;
+        model.TrialProgressPercent = Math.Clamp(
+            (int)Math.Round(trialDaysRemaining / 30d * 100d, MidpointRounding.AwayFromZero),
+            0,
+            100);
+        model.TrialEndsAt = DateTime.SpecifyKind(
+            trialEndDate.ToDateTime(TimeOnly.MinValue),
+            DateTimeKind.Unspecified);
+
+        if (endsAtUtc.HasValue)
+        {
+            var premiumEndIndia = TimeZoneInfo.ConvertTimeFromUtc(endsAtUtc.Value, indiaTimeZone);
+            model.PremiumEndsAt = DateTime.SpecifyKind(
+                premiumEndIndia.Date,
+                DateTimeKind.Unspecified);
+        }
+    }
+
+    private static DateTime NormalizeUtc(DateTime value) =>
+        value.Kind switch
+        {
+            DateTimeKind.Utc => value,
+            DateTimeKind.Local => value.ToUniversalTime(),
+            _ => DateTime.SpecifyKind(value, DateTimeKind.Utc)
+        };
 
     private static bool HasValidImageSignature(IFormFile file, string contentType)
     {
