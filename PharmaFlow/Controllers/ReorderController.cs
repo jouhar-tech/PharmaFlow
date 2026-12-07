@@ -86,21 +86,21 @@ public sealed class ReorderController : Controller
             .ToHashSet(StringComparer.Ordinal);
 
         var activeInventoryProducts = trackedIdentityKeys.Count == 0
-            ? []
+            ? new List<InventoryProductIdentity>()
             : await _dbContext.Products
                 .AsNoTracking()
                 .Where(product => product.ProfileId == profileId && product.IsActive)
-                .Select(product => new
+                .Select(product => new InventoryProductIdentity
                 {
-                    product.ProductId,
-                    product.CatalogId,
-                    product.ProductName,
-                    product.GenericName,
-                    product.BrandName,
-                    product.Barcode,
-                    product.DosageForm,
-                    product.Strength,
-                    product.PackSize
+                    ProductId = product.ProductId,
+                    CatalogId = product.CatalogId,
+                    ProductName = product.ProductName,
+                    GenericName = product.GenericName,
+                    BrandName = product.BrandName,
+                    Barcode = product.Barcode,
+                    DosageForm = product.DosageForm,
+                    Strength = product.Strength,
+                    PackSize = product.PackSize
                 })
                 .ToListAsync(cancellationToken);
 
