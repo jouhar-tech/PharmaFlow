@@ -59,14 +59,74 @@ public sealed class ReorderController : Controller
             }).ToList(),
             cancellationToken);
 
-        var productIds = visibleSavedItems
+        string GetSavedItemIdentityKey(ReorderListItem item) =>
+            InventoryStockGrouping.CreateProductIdentityKey(
+                item.CatalogId ?? item.Product?.CatalogId,
+                item.Barcode ?? item.Product?.Barcode,
+                item.Product?.ProductName ?? item.ProductName,
+                item.Product?.GenericName ?? item.GenericName,
+                item.Product?.BrandName ?? item.BrandName,
+                item.Product?.DosageForm,
+                item.Product?.Strength,
+                item.Product?.PackSize);
+
+        var trackedIdentityKeys = visibleSavedItems
             .Where(item => item.ProductId.HasValue)
-            .Select(item => item.ProductId!.Value)
-            .Concat(matchingInventoryProducts.Select(product => product.ProductId))
+            .Select(GetSavedItemIdentityKey)
+            .Concat(matchingInventoryProducts.Select(product =>
+                InventoryStockGrouping.CreateProductIdentityKey(
+                    product.CatalogId,
+                    product.Barcode,
+                    product.ProductName,
+                    product.GenericName,
+                    product.BrandName,
+                    product.DosageForm,
+                    product.Strength,
+                    product.PackSize)))
+            .ToHashSet(StringComparer.Ordinal);
+
+        var activeInventoryProducts = trackedIdentityKeys.Count == 0
+            ? []
+            : await _dbContext.Products
+                .AsNoTracking()
+                .Where(product => product.ProfileId == profileId && product.IsActive)
+                .Select(product => new
+                {
+                    product.ProductId,
+                    product.CatalogId,
+                    product.ProductName,
+                    product.GenericName,
+                    product.BrandName,
+                    product.Barcode,
+                    product.DosageForm,
+                    product.Strength,
+                    product.PackSize
+                })
+                .ToListAsync(cancellationToken);
+
+        var trackedProducts = activeInventoryProducts
+            .Select(product => new
+            {
+                product.ProductId,
+                IdentityKey = InventoryStockGrouping.CreateProductIdentityKey(
+                    product.CatalogId,
+                    product.Barcode,
+                    product.ProductName,
+                    product.GenericName,
+                    product.BrandName,
+                    product.DosageForm,
+                    product.Strength,
+                    product.PackSize)
+            })
+            .Where(product => trackedIdentityKeys.Contains(product.IdentityKey))
+            .ToList();
+
+        var productIds = trackedProducts
+            .Select(product => product.ProductId)
             .Distinct()
             .ToArray();
 
-        var stockTotals = productIds.Length == 0
+        var stockTotalsByProductId = productIds.Length == 0
             ? new Dictionary<long, decimal>()
             : await _dbContext.ProductBatches
                 .AsNoTracking()
@@ -83,11 +143,19 @@ public sealed class ReorderController : Controller
                 })
                 .ToDictionaryAsync(row => row.ProductId, row => row.Quantity, cancellationToken);
 
-        // Inventory-backed entries clear when their usable stock increases above the saved baseline.
+        var stockTotalsByIdentity = trackedProducts
+            .GroupBy(product => product.IdentityKey, StringComparer.Ordinal)
+            .ToDictionary(
+                group => group.Key,
+                group => group.Sum(product => stockTotalsByProductId.GetValueOrDefault(product.ProductId)),
+                StringComparer.Ordinal);
+
+        // Inventory-backed entries clear only after the combined usable stock for
+        // that product identity grows above the saved baseline.
         var restockedInventoryItemIds = visibleSavedItems
             .Where(item =>
                 item.ProductId.HasValue &&
-                stockTotals.GetValueOrDefault(item.ProductId.Value) > item.QuantityWhenAdded)
+                stockTotalsByIdentity.GetValueOrDefault(GetSavedItemIdentityKey(item)) > item.QuantityWhenAdded)
             .Select(item => item.ReorderListItemId)
             .ToHashSet();
 
@@ -95,7 +163,16 @@ public sealed class ReorderController : Controller
         var restockedCatalogItemIds = catalogSavedItems
             .Where(item => matchingInventoryProducts.Any(product =>
                 MatchesCatalogItem(item, product) &&
-                stockTotals.GetValueOrDefault(product.ProductId) > 0m))
+                stockTotalsByIdentity.GetValueOrDefault(
+                    InventoryStockGrouping.CreateProductIdentityKey(
+                        product.CatalogId,
+                        product.Barcode,
+                        product.ProductName,
+                        product.GenericName,
+                        product.BrandName,
+                        product.DosageForm,
+                        product.Strength,
+                        product.PackSize)) > 0m))
             .Select(item => item.ReorderListItemId)
             .ToHashSet();
 
@@ -126,7 +203,7 @@ public sealed class ReorderController : Controller
                 BrandName = item.Product?.BrandName ?? item.BrandName,
                 Barcode = item.Product?.Barcode ?? item.Barcode,
                 CurrentQuantity = item.ProductId.HasValue
-                    ? stockTotals.GetValueOrDefault(item.ProductId.Value)
+                    ? stockTotalsByIdentity.GetValueOrDefault(GetSavedItemIdentityKey(item))
                     : 0m,
                 QuantityWhenAdded = item.QuantityWhenAdded,
                 AddedAt = item.CreatedAt
