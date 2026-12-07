@@ -21,6 +21,7 @@ public sealed class InventoryProductDetailsViewModel
     public string ReturnTo { get; init; } = string.Empty;
     public InventoryBatchDetailsViewModel? SelectedBatch { get; init; }
     public IReadOnlyList<InventoryBatchDetailsViewModel> Batches { get; init; } = [];
+    public IReadOnlyList<InventoryGroupedSourceViewModel> MatchingEntries { get; init; } = [];
 }
 
 public sealed class InventoryBatchDetailsViewModel
@@ -36,4 +37,13 @@ public sealed class InventoryBatchDetailsViewModel
     public string? Location { get; init; }
     public bool IsQuarantined { get; init; }
     public bool IsActive { get; init; }
+}
+
+public sealed class InventoryGroupedSourceViewModel
+{
+    public long ProductId { get; init; }
+    public long BatchId { get; init; }
+    public string ProductName { get; init; } = string.Empty;
+    public string BatchNumber { get; init; } = string.Empty;
+    public decimal QuantityOnHand { get; init; }
 }
