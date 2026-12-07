@@ -617,6 +617,66 @@ public sealed class InventoryController : Controller
                 return NotFound();
 
             var product = clickedBatch.Product;
+            var productIdentityKey = InventoryStockGrouping.CreateProductIdentityKey(
+                product.CatalogId,
+                product.Barcode,
+                product.ProductName,
+                product.GenericName,
+                product.BrandName,
+                product.DosageForm,
+                product.Strength,
+                product.PackSize);
+
+            var matchingBatchRows = await _dbContext.ProductBatches
+                .AsNoTracking()
+                .Where(b =>
+                    b.Product.ProfileId == profileId &&
+                    b.Product.IsActive &&
+                    b.IsActive &&
+                    !b.IsQuarantined &&
+                    b.QuantityOnHand > 0 &&
+                    b.BatchNumber.Trim().ToLower() == selectedBatch.BatchNumber.Trim().ToLower() &&
+                    b.ExpiryDate == selectedBatch.ExpiryDate &&
+                    b.SellingUnitPrice == selectedBatch.SellingUnitPrice)
+                .Select(b => new
+                {
+                    b.ProductId,
+                    b.BatchId,
+                    b.BatchNumber,
+                    b.QuantityOnHand,
+                    ProductName = b.Product.ProductName,
+                    b.Product.CatalogId,
+                    b.Product.Barcode,
+                    b.Product.GenericName,
+                    b.Product.BrandName,
+                    b.Product.DosageForm,
+                    b.Product.Strength,
+                    b.Product.PackSize
+                })
+                .ToListAsync(cancellationToken);
+
+            var matchingEntries = matchingBatchRows
+                .Where(row => InventoryStockGrouping.CreateProductIdentityKey(
+                    row.CatalogId,
+                    row.Barcode,
+                    row.ProductName,
+                    row.GenericName,
+                    row.BrandName,
+                    row.DosageForm,
+                    row.Strength,
+                    row.PackSize) == productIdentityKey)
+                .OrderBy(row => row.ProductName)
+                .ThenBy(row => row.BatchId)
+                .Select(row => new InventoryGroupedSourceViewModel
+                {
+                    ProductId = row.ProductId,
+                    BatchId = row.BatchId,
+                    ProductName = row.ProductName,
+                    BatchNumber = row.BatchNumber,
+                    QuantityOnHand = row.QuantityOnHand
+                })
+                .ToList();
+
             var distributorName = await GetBatchDistributorNameAsync(
                 profileId,
                 selectedBatch.BatchId,
@@ -642,7 +702,8 @@ public sealed class InventoryController : Controller
                 IsBatchContext = true,
                 ReturnTo = NormalizeReturnTo(returnTo),
                 SelectedBatch = selectedBatch,
-                Batches = batches
+                Batches = batches,
+                MatchingEntries = matchingEntries
             };
 
             ViewData["Title"] = "Product Details";
