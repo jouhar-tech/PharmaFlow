@@ -19535,6 +19535,319 @@ body.theme-dark .billing-upi-qr-image-wrap {
 }
 
 
+/* Dashboard Add Stock now opens the shared Stocks options sheet. */
+.home-mobile-quick-action.inventory-add-item-trigger {
+  width: 100%;
+  appearance: none;
+  -webkit-appearance: none;
+  font: inherit;
+  text-align: center;
+}
+@media (min-width: 768px) {
+  .home-desktop-action-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+
+/* More page: premium/trial status card inside the pharmacy identity block. */
+body.more-page .more-mobile-profile-card {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  align-items: stretch;
+  gap: .9rem;
+  min-height: 0;
+  margin: -30px .65rem .85rem;
+  padding: 1.05rem;
+  border: 1px solid rgba(255,255,255,.18);
+  border-radius: 1.15rem;
+  background:
+    radial-gradient(circle at 95% 5%, rgba(255,255,255,.14) 0 78px, transparent 79px),
+    linear-gradient(135deg, #087967 0%, #0b8879 54%, #0e9b8a 100%);
+  box-shadow: 0 12px 28px rgba(4, 91, 79, .2);
+  color: #fff;
+}
+
+body.more-page .more-mobile-profile-identity {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: .7rem;
+  min-width: 0;
+  padding: .05rem .05rem .1rem;
+  color: #fff;
+  text-decoration: none;
+}
+
+body.more-page .more-mobile-profile-identity:hover,
+body.more-page .more-mobile-profile-identity:active,
+body.more-page .more-mobile-profile-identity:visited {
+  color: #fff;
+  text-decoration: none;
+}
+
+body.more-page .more-mobile-business {
+  min-width: 0;
+  flex: 1;
+}
+
+body.more-page .more-mobile-business .more-mobile-business-kicker {
+  display: block;
+  margin: 0 0 .25rem;
+  padding: 0;
+  background: none;
+  color: rgba(255,255,255,.72);
+  font-size: .59rem;
+  font-weight: 850;
+  letter-spacing: .12em;
+}
+
+body.more-page .more-mobile-business h2 {
+  overflow-wrap: anywhere;
+  color: #fff;
+  font-size: clamp(1.12rem, 4.5vw, 1.42rem);
+  font-weight: 850;
+  line-height: 1.15;
+  letter-spacing: -.025em;
+}
+
+body.more-page .more-mobile-business .more-mobile-brand-pill {
+  display: inline-flex;
+  align-items: center;
+  margin-top: .42rem;
+  padding: .22rem .55rem;
+  border: 1px solid rgba(255,255,255,.18);
+  border-radius: 999px;
+  background: rgba(255,255,255,.13);
+  color: rgba(255,255,255,.9);
+  font-size: .62rem;
+  font-weight: 750;
+}
+
+body.more-page .more-mobile-avatar {
+  width: 54px;
+  height: 54px;
+  flex: 0 0 54px;
+  border: 3px solid rgba(255,255,255,.7);
+  background: rgba(255,255,255,.17);
+  box-shadow: 0 5px 14px rgba(0,0,0,.13);
+}
+
+body.more-page .more-mobile-profile-chevron {
+  flex: 0 0 auto;
+  margin-left: -.4rem;
+  color: rgba(255,255,255,.76);
+  font-size: 1.45rem;
+  font-weight: 300;
+}
+
+body.more-page .more-mobile-subscription-panel {
+  display: grid;
+  gap: .72rem;
+  min-width: 0;
+  padding: .82rem .9rem;
+  border: 1px solid rgba(255,255,255,.16);
+  border-radius: .9rem;
+  background: rgba(255,255,255,.13);
+  box-shadow: inset 0 1px 0 rgba(255,255,255,.08);
+  color: #fff;
+}
+
+body.more-page .more-mobile-plan-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: .75rem;
+  min-width: 0;
+}
+
+body.more-page .more-mobile-plan-title {
+  display: grid;
+  gap: .2rem;
+  min-width: 0;
+}
+
+body.more-page .more-mobile-plan-eyebrow {
+  color: rgba(255,255,255,.68);
+  font-size: .56rem;
+  font-weight: 850;
+  letter-spacing: .12em;
+  line-height: 1.25;
+}
+
+body.more-page .more-mobile-plan-title > strong {
+  color: #fff;
+  font-size: .98rem;
+  font-weight: 850;
+  line-height: 1.2;
+  letter-spacing: -.015em;
+}
+
+body.more-page .more-mobile-plan-days {
+  display: flex;
+  flex: 0 0 auto;
+  align-items: baseline;
+  gap: .28rem;
+  white-space: nowrap;
+}
+
+body.more-page .more-mobile-plan-days > strong {
+  color: #ffe16b;
+  font-size: 1.35rem;
+  font-weight: 900;
+  line-height: 1;
+  letter-spacing: -.035em;
+}
+
+body.more-page .more-mobile-plan-days > span {
+  color: rgba(255,255,255,.88);
+  font-size: .66rem;
+  font-weight: 700;
+}
+
+body.more-page .more-mobile-plan-status {
+  display: inline-flex;
+  align-items: center;
+  gap: .25rem;
+  flex: 0 0 auto;
+  padding: .32rem .52rem;
+  border-radius: 999px;
+  font-size: .56rem;
+  font-weight: 900;
+  letter-spacing: .06em;
+}
+
+body.more-page .more-mobile-plan-status.is-active {
+  border: 1px solid rgba(167,243,208,.22);
+  background: rgba(167,243,208,.15);
+  color: #d1fae5;
+}
+
+body.more-page .more-mobile-plan-status.is-ended {
+  border: 1px solid rgba(254,226,226,.2);
+  background: rgba(254,226,226,.12);
+  color: #ffe0dc;
+}
+
+body.more-page .more-mobile-trial-progress {
+  height: 7px;
+  overflow: hidden;
+  border-radius: 999px;
+  background: rgba(255,255,255,.25);
+}
+
+body.more-page .more-mobile-trial-progress > span {
+  display: block;
+  height: 100%;
+  min-width: 0;
+  border-radius: inherit;
+  background: linear-gradient(90deg, #facc15, #ffe477);
+  box-shadow: 0 0 10px rgba(250,204,21,.2);
+  transition: width .25s ease;
+}
+
+body.more-page .more-mobile-plan-footer {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: .65rem;
+  min-width: 0;
+}
+
+body.more-page .more-mobile-plan-date {
+  display: grid;
+  gap: .12rem;
+  min-width: 0;
+}
+
+body.more-page .more-mobile-plan-date > small {
+  color: rgba(255,255,255,.67);
+  font-size: .61rem;
+  font-weight: 650;
+}
+
+body.more-page .more-mobile-plan-date > strong {
+  color: #fff;
+  font-size: .76rem;
+  font-weight: 800;
+  overflow-wrap: anywhere;
+}
+
+body.more-page .more-mobile-plan-action {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 38px;
+  flex: 0 0 auto;
+  padding: .42rem .82rem;
+  border: 1px solid rgba(255,232,135,.5);
+  border-radius: 999px;
+  background: linear-gradient(135deg, #ffe680, #facc15);
+  box-shadow: 0 4px 12px rgba(15, 65, 57, .16);
+  color: #21473f;
+  font-size: .7rem;
+  font-weight: 900;
+  text-decoration: none;
+  transition: transform .15s ease, box-shadow .15s ease;
+}
+
+body.more-page .more-mobile-plan-action:hover,
+body.more-page .more-mobile-plan-action:focus-visible {
+  color: #173d35;
+  text-decoration: none;
+  transform: translateY(-1px);
+  box-shadow: 0 6px 16px rgba(15,65,57,.2);
+}
+
+body.more-page .more-mobile-plan-action:focus-visible {
+  outline: 3px solid rgba(255,255,255,.9);
+  outline-offset: 3px;
+}
+
+@media (min-width: 768px) {
+  body.more-page .more-mobile-profile-card {
+    max-width: 100%;
+    padding: 1.2rem;
+  }
+  body.more-page .more-mobile-profile-identity {
+    padding: .15rem .2rem .25rem;
+  }
+  body.more-page .more-mobile-subscription-panel {
+    padding: 1rem 1.05rem;
+  }
+}
+
+@media (max-width: 360px) {
+  body.more-page .more-mobile-profile-card {
+    padding: .9rem;
+  }
+  body.more-page .more-mobile-subscription-panel {
+    padding: .72rem .75rem;
+  }
+  body.more-page .more-mobile-plan-title > strong {
+    font-size: .9rem;
+  }
+  body.more-page .more-mobile-plan-days > strong {
+    font-size: 1.2rem;
+  }
+  body.more-page .more-mobile-plan-action {
+    min-height: 36px;
+    padding: .38rem .68rem;
+    font-size: .65rem;
+  }
+}
+
+body.theme-dark.more-page .more-mobile-profile-card {
+  border-color: rgba(125,211,199,.2);
+  background:
+    radial-gradient(circle at 95% 5%, rgba(125,211,199,.12) 0 78px, transparent 79px),
+    linear-gradient(135deg, #0c4f4a 0%, #0d625b 58%, #0f766e 100%);
+  box-shadow: 0 12px 28px rgba(0,0,0,.25);
+}
+body.theme-dark.more-page .more-mobile-subscription-panel {
+  border-color: rgba(167,243,208,.14);
+  background: rgba(2, 20, 25, .22);
+}
 /* Combined inventory rows are displayed as one product-and-batch card. */
 .inventory-merged-source-note {
     display: block;
