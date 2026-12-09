@@ -11,9 +11,16 @@
     const nativePushStatus = document.querySelector("[data-fcm-notification-status]");
     const nativeEnableButton = document.querySelector("[data-fcm-enable-button]");
     const nativeDisableButton = document.querySelector("[data-fcm-disable-button]");
+    const nativeSettingsButton = document.querySelector("[data-fcm-open-settings-button]");
     let nativeFcmInitialized = false;
 
     const getFcmBridge = () => window.median?.firebaseMessaging || null;
+    const nativePermissionPromptKey = "pharmahex-native-push-permission-requested-v1";
+    const nativeOptInKey = "pharmahex-native-push-opt-in";
+    const nativeOptOutKey = "pharmahex-native-push-opt-out";
+    const isAuthenticatedAppSession =
+        document.body?.dataset?.pharmahexAuthenticated === "true";
+    let nativeRequestInProgress = false;
 
     const invokeFcm = (method, options = {}) => new Promise((resolve, reject) => {
         const bridge = getFcmBridge();
@@ -52,16 +59,20 @@
 
     const setNativeEnabledUi = () => {
         if (nativePushStatus) {
-            nativePushStatus.textContent = "Native notifications are enabled on this device. PharmaHex can now deliver stock and savings alerts even when the app is closed.";
+            nativePushStatus.textContent = "Notifications are enabled on this device. PharmaHex can now deliver stock and savings alerts even when the app is closed.";
         }
         if (nativeEnableButton) nativeEnableButton.hidden = true;
         if (nativeDisableButton) {
             nativeDisableButton.hidden = false;
             nativeDisableButton.disabled = false;
         }
+        if (nativeSettingsButton) nativeSettingsButton.hidden = true;
     };
 
-    const setNativeDisabledUi = (message = "Notifications are off on this device. Enable them to receive PharmaHex alerts when the app is closed.") => {
+    const setNativeDisabledUi = (
+        message = "Notifications are off on this device. Enable them to receive PharmaHex alerts when the app is closed.",
+        { showSettings = false } = {}
+    ) => {
         if (nativePushStatus) nativePushStatus.textContent = message;
         if (nativeEnableButton) {
             nativeEnableButton.hidden = false;
@@ -69,6 +80,36 @@
             nativeEnableButton.textContent = "Enable";
         }
         if (nativeDisableButton) nativeDisableButton.hidden = true;
+        if (nativeSettingsButton) {
+            nativeSettingsButton.hidden = !showSettings;
+            nativeSettingsButton.disabled = false;
+        }
+    };
+
+    const openNativeAppSettings = () => {
+        const openSettings = window.median?.open?.appSettings;
+        if (typeof openSettings !== "function") {
+            if (nativePushStatus) {
+                nativePushStatus.textContent = "Open your phone Settings → Apps → PharmaHex → Notifications, then allow notifications.";
+            }
+            return false;
+        }
+
+        try {
+            // The user explicitly chose to enable notifications in system settings.
+            // Preserve that intent so registration can complete when the app resumes.
+            localStorage.setItem(nativeOptInKey, "true");
+            openSettings();
+            if (nativePushStatus)
+                nativePushStatus.textContent = "Open PharmaHex notification settings and allow notifications. Return to the app when finished.";
+            return true;
+        } catch (error) {
+            console.warn("Could not open PharmaHex app settings.", error);
+            if (nativePushStatus) {
+                nativePushStatus.textContent = "Open your phone Settings → Apps → PharmaHex → Notifications, then allow notifications.";
+            }
+            return false;
+        }
     };
 
     const saveFcmDeviceToken = async token => {
@@ -93,43 +134,141 @@
         }).catch(() => {});
     };
 
+    const registerNativeFcmDevice = async ({ sendTest = false } = {}) => {
+        createNativeNotificationChannel();
+
+        let result = await invokeFcm("getToken");
+        if (!result.token)
+            result = await invokeFcm("register");
+
+        if (!result.token)
+            throw new Error("Firebase did not generate a device token. Please try again.");
+
+        await saveFcmDeviceToken(result.token);
+        localStorage.setItem(nativeOptInKey, "true");
+        localStorage.removeItem(nativeOptOutKey);
+        setNativeEnabledUi();
+
+        // A test push is best-effort; successful device registration is retained
+        // even while the server-side Firebase credential is being configured.
+        if (sendTest) {
+            try {
+                await postJson("/Notifications/Test", {});
+            } catch (error) {
+                console.info("Native device registered; test push is not available yet.", error);
+            }
+        }
+
+        return true;
+    };
+
+    const requestNativeFcmPermission = async ({ automatic = false, permissionAlreadyChecked = false } = {}) => {
+        if (!getFcmBridge() || nativeRequestInProgress) return false;
+
+        nativeRequestInProgress = true;
+        if (automatic) {
+            // Set before invoking the OS so a page refresh or bridge callback
+            // cannot trigger the native prompt repeatedly.
+            localStorage.setItem(nativePermissionPromptKey, "true");
+        } else {
+            // Manual Enable means the user has explicitly asked for alerts.
+            localStorage.setItem(nativePermissionPromptKey, "true");
+            localStorage.setItem(nativeOptInKey, "true");
+            localStorage.removeItem(nativeOptOutKey);
+        }
+
+        if (nativeEnableButton) nativeEnableButton.disabled = true;
+        if (nativeSettingsButton) nativeSettingsButton.hidden = true;
+        if (nativePushStatus) {
+            nativePushStatus.textContent = automatic
+                ? "Choose Allow on the system notification prompt to receive PharmaHex alerts."
+                : "Checking notification permission...";
+        }
+
+        try {
+            let permission = permissionAlreadyChecked ? { granted: false } : await invokeFcm("checkPermission");
+
+            if (!permission.granted) {
+                if (nativePushStatus)
+                    nativePushStatus.textContent = "Waiting for your notification permission...";
+                permission = await invokeFcm("requestPermission");
+            }
+
+            if (!permission.granted) {
+                setNativeDisabledUi(
+                    "Notifications are not allowed on this device. You can enable them later in your phone settings.",
+                    { showSettings: true }
+                );
+                return false;
+            }
+
+            return await registerNativeFcmDevice({ sendTest: !automatic });
+        } catch (error) {
+            console.error("PharmaHex native notification setup failed.", error);
+            setNativeDisabledUi(
+                error?.message || "Notifications could not be enabled. Please try again.",
+                { showSettings: localStorage.getItem(nativePermissionPromptKey) === "true" }
+            );
+            return false;
+        } finally {
+            nativeRequestInProgress = false;
+            if (nativeEnableButton && !nativeEnableButton.hidden)
+                nativeEnableButton.disabled = false;
+        }
+    };
+
     const refreshNativeFcmRegistration = async () => {
         const bridge = getFcmBridge();
         if (!bridge) return false;
 
-        nativePushCard && (nativePushCard.hidden = false);
+        if (nativePushCard) nativePushCard.hidden = false;
         if (browserPushCard) browserPushCard.hidden = true;
 
-        // Do not silently opt a user in on Android versions where the OS
-        // grants notification permission without displaying a prompt.
-        if (localStorage.getItem("pharmahex-native-push-opt-in") !== "true") {
-            setNativeDisabledUi();
+        if (localStorage.getItem(nativeOptOutKey) === "true") {
+            setNativeDisabledUi("Notifications are turned off in PharmaHex on this device. Tap Enable whenever you want to receive alerts again.");
             return false;
         }
 
         try {
             const permission = await invokeFcm("checkPermission");
+
             if (!permission.granted) {
-                setNativeDisabledUi();
+                const alreadyPrompted =
+                    localStorage.getItem(nativePermissionPromptKey) === "true";
+
+                // On Android 13+ and iOS, ask once after a user has signed in.
+                // Android 12 and below may report permission as granted
+                // automatically, so those users are asked to tap Enable instead.
+                if (!alreadyPrompted && isAuthenticatedAppSession) {
+                    return await requestNativeFcmPermission({
+                        automatic: true,
+                        permissionAlreadyChecked: true
+                    });
+                }
+
+                setNativeDisabledUi(
+                    alreadyPrompted
+                        ? "Notifications are currently blocked. Tap Open Settings to allow PharmaHex notifications on this phone."
+                        : "Enable notifications to receive PharmaHex stock, expiry and customer reminder alerts.",
+                    { showSettings: alreadyPrompted }
+                );
                 return false;
             }
 
-            createNativeNotificationChannel();
-
-            let result = await invokeFcm("getToken");
-            if (!result.token) {
-                result = await invokeFcm("register");
+            // A granted Android 12-or-below permission is not proof that the
+            // customer opted in; require the explicit Enable action in that case.
+            if (localStorage.getItem(nativeOptInKey) !== "true") {
+                setNativeDisabledUi("Notifications are available on this phone. Tap Enable to activate PharmaHex alerts.");
+                return false;
             }
 
-            if (!result.token)
-                throw new Error("Firebase has not generated a device token yet.");
-
-            await saveFcmDeviceToken(result.token);
-            setNativeEnabledUi();
-            return true;
+            return await registerNativeFcmDevice();
         } catch (error) {
             console.warn("PharmaHex native notification registration could not be synced.", error);
-            setNativeDisabledUi("Notifications are allowed, but this device could not be registered with PharmaHex. Reopen the app or try enabling notifications again.");
+            setNativeDisabledUi(
+                "PharmaHex could not verify notification permission. Reopen the app or use Enable to try again.",
+                { showSettings: localStorage.getItem(nativePermissionPromptKey) === "true" }
+            );
             return false;
         }
     };
@@ -140,44 +279,7 @@
             return false;
         }
 
-        if (nativeEnableButton) nativeEnableButton.disabled = true;
-        if (nativePushStatus) nativePushStatus.textContent = "Requesting notification permission...";
-
-        try {
-            const permission = await invokeFcm("requestPermission");
-            if (!permission.granted) {
-                setNativeDisabledUi("Notification permission was not granted. Allow notifications in Android settings to receive PharmaHex alerts.");
-                return false;
-            }
-
-            createNativeNotificationChannel();
-
-            let result = await invokeFcm("register");
-            if (!result.token) result = await invokeFcm("getToken");
-            if (!result.token)
-                throw new Error("Firebase registration succeeded, but no device token was returned.");
-
-            await saveFcmDeviceToken(result.token);
-            localStorage.setItem("pharmahex-native-push-opt-in", "true");
-            setNativeEnabledUi();
-
-            // A test push is best-effort. Device registration remains enabled
-            // even while the server-side Firebase credential is being configured.
-            try {
-                await postJson("/Notifications/Test", {});
-            } catch (error) {
-                console.info("Native device registered; test push is not available yet.", error);
-            }
-
-            return true;
-        } catch (error) {
-            console.error("PharmaHex native notification setup failed.", error);
-            setNativeDisabledUi(error?.message || "Native notifications could not be enabled. Please try again.");
-            return false;
-        } finally {
-            if (nativeEnableButton && !nativeEnableButton.hidden)
-                nativeEnableButton.disabled = false;
-        }
+        return requestNativeFcmPermission({ automatic: false });
     };
 
     const disableNativeFcm = async () => {
@@ -190,7 +292,8 @@
             }
 
             await invokeFcm("deleteToken");
-            localStorage.removeItem("pharmahex-native-push-opt-in");
+            localStorage.removeItem(nativeOptInKey);
+            localStorage.setItem(nativeOptOutKey, "true");
             setNativeDisabledUi("Native notifications are turned off on this device.");
             return true;
         } catch (error) {
@@ -236,11 +339,19 @@
 
         nativeEnableButton?.addEventListener("click", enableNativeFcm);
         nativeDisableButton?.addEventListener("click", disableNativeFcm);
+        nativeSettingsButton?.addEventListener("click", openNativeAppSettings);
         handleNativeFcmLogout();
         refreshNativeFcmRegistration();
+
+        // Users may grant/revoke permission in Android Settings while PharmaHex
+        // is backgrounded. Re-check it when they return to the app.
+        document.addEventListener("visibilitychange", () => {
+            if (document.visibilityState === "visible")
+                refreshNativeFcmRegistration();
+        });
     };
 
-    const base64UrlToBytes = value => {
+        const base64UrlToBytes = value => {
         const normalized = value.replace(/-/g, "+").replace(/_/g, "/");
         const padded = normalized.padEnd(Math.ceil(normalized.length / 4) * 4, "=");
         const raw = window.atob(padded);
