@@ -44,34 +44,86 @@
 </div>
 
 <div class="pharma-camera-modal" id="pharmaCameraModal" hidden>
-    <section class="pharma-camera-panel" role="dialog" aria-modal="true" aria-labelledby="pharmaCameraTitle">
-        <h2 id="pharmaCameraTitle" class="visually-hidden">Scan invoices</h2>
+    <section class="pharma-camera-panel"
+             role="dialog"
+             aria-modal="true"
+             aria-labelledby="pharmaCameraTitle"
+             aria-describedby="pharmaCameraPageHint">
+        <h2 id="pharmaCameraTitle" class="visually-hidden">Scan supplier invoice</h2>
 
         <header class="pharma-camera-topbar">
-            <button type="button" class="pharma-camera-close" id="pharmaCameraClose" aria-label="Close camera">×</button>
-            <span class="pharma-camera-title">Scan Invoice</span>
-            <span class="pharma-camera-top-spacer" aria-hidden="true"></span>
+            <button type="button"
+                    class="pharma-camera-close"
+                    id="pharmaCameraClose"
+                    aria-label="Close invoice camera">×</button>
+
+            <div class="pharma-camera-heading">
+                <span>STOCK INTAKE</span>
+                <strong>Scan invoice</strong>
+            </div>
+
+            <div class="pharma-camera-count" id="pharmaCameraPageCount" aria-live="polite">0 / 20</div>
         </header>
 
         <div class="pharma-camera-view">
             <video id="pharmaCameraVideo" autoplay muted playsinline></video>
+
+            <div class="pharma-camera-guide" aria-hidden="true">
+                <span class="pharma-camera-guide-corner top-left"></span>
+                <span class="pharma-camera-guide-corner top-right"></span>
+                <span class="pharma-camera-guide-corner bottom-left"></span>
+                <span class="pharma-camera-guide-corner bottom-right"></span>
+            </div>
+
+            <div class="pharma-camera-tip" role="note">
+                <span class="pharma-camera-tip-icon" aria-hidden="true">▤</span>
+                <span>
+                    <strong>Fit the full invoice in the frame</strong>
+                    <small>Keep all four edges visible and the text in focus.</small>
+                </span>
+            </div>
         </div>
 
         <div class="pharma-camera-bottom">
-            <div class="pharma-camera-page" id="pharmaCameraPage">Page 1</div>
+            <div class="pharma-camera-progress">
+                <div>
+                    <strong id="pharmaCameraPage">Ready to scan</strong>
+                    <small id="pharmaCameraPageHint">Position your invoice, then tap Take photo.</small>
+                </div>
+                <span class="pharma-camera-limit">Up to 20 pages</span>
+            </div>
 
             <div class="pharma-camera-controls">
-                <button type="button" class="pharma-camera-gallery" id="pharmaCameraGallery" aria-label="Choose invoice images from gallery">
-                    <span class="pharma-camera-gallery-thumb">▧</span>
-                    <span>Gallery</span>
+                <button type="button"
+                        class="pharma-camera-gallery"
+                        id="pharmaCameraGallery"
+                        aria-label="Choose invoice pages from gallery">
+                    <span class="pharma-camera-gallery-thumb" aria-hidden="true">▧</span>
+                    <strong>Gallery</strong>
+                    <small>Choose photos</small>
                 </button>
 
-                <button type="button" class="pharma-camera-shutter" id="pharmaCameraShutter" aria-label="Take invoice photo">
-                    <span></span>
-                </button>
+                <div class="pharma-camera-shutter-wrap">
+                    <button type="button"
+                            class="pharma-camera-shutter"
+                            id="pharmaCameraShutter"
+                            aria-label="Take invoice photo">
+                        <span></span>
+                    </button>
+                    <strong id="pharmaCameraShutterLabel">Take photo</strong>
+                </div>
 
-                <button type="button" class="pharma-camera-done" id="pharmaCameraDone" hidden aria-label="Continue with captured invoices">
-                    <span>Page 2</span>
+                <button type="button"
+                        class="pharma-camera-done"
+                        id="pharmaCameraDone"
+                        disabled
+                        aria-label="Finish and upload captured invoice pages">
+                    <span class="pharma-camera-done-icon" aria-hidden="true">↑</span>
+                    <span class="pharma-camera-done-copy">
+                        <strong>Finish &amp; Upload</strong>
+                        <small id="pharmaCameraDoneCount">Capture at least 1 page</small>
+                    </span>
+                    <span class="pharma-camera-done-arrow" aria-hidden="true">›</span>
                 </button>
             </div>
         </div>

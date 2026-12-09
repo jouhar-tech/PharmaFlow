@@ -19,6 +19,10 @@
         const cameraShutter = document.getElementById("pharmaCameraShutter");
         const cameraDone = document.getElementById("pharmaCameraDone");
         const cameraPage = document.getElementById("pharmaCameraPage");
+        const cameraPageCount = document.getElementById("pharmaCameraPageCount");
+        const cameraPageHint = document.getElementById("pharmaCameraPageHint");
+        const cameraDoneCount = document.getElementById("pharmaCameraDoneCount");
+        const cameraShutterLabel = document.getElementById("pharmaCameraShutterLabel");
         const selected = document.getElementById("stockCaptureSelected");
         const selectedName = document.getElementById("stockCaptureSelectedName");
         const reset = document.getElementById("stockCaptureReset");
@@ -74,11 +78,59 @@
 
         const updateCameraCaptureUi = () => {
             const count = cameraFiles.length;
-            if (cameraPage) cameraPage.textContent = "Page " + (count + 1);
-            if (cameraDone) {
-                cameraDone.hidden = count === 0;
-                cameraDone.querySelector("span").textContent = "Page " + (count + 1);
+            const remaining = Math.max(0, MAX_CAMERA_FILES - count);
+            const pageLabel = count === 1 ? "page" : "pages";
+
+            if (cameraPage) {
+                cameraPage.textContent = count === 0
+                    ? "Ready to scan"
+                    : count + " " + pageLabel + " captured";
             }
+
+            if (cameraPageCount)
+                cameraPageCount.textContent = count + " / " + MAX_CAMERA_FILES;
+
+            if (cameraPageHint) {
+                if (count === 0) {
+                    cameraPageHint.textContent = "Position your invoice, then tap Take photo.";
+                } else if (remaining === 0) {
+                    cameraPageHint.textContent = "Maximum 20 pages reached. Finish and upload your invoice.";
+                } else {
+                    cameraPageHint.textContent =
+                        count + " " + pageLabel + " ready. Take another photo or tap Finish & Upload.";
+                }
+            }
+
+            if (cameraDone) {
+                cameraDone.disabled = count === 0;
+                cameraDone.setAttribute(
+                    "aria-label",
+                    count === 0
+                        ? "Capture at least one invoice page before uploading"
+                        : "Finish and upload " + count + " invoice " + pageLabel
+                );
+            }
+
+            if (cameraDoneCount) {
+                cameraDoneCount.textContent = count === 0
+                    ? "Capture at least 1 page"
+                    : count + " " + pageLabel + " ready to upload";
+            }
+
+            if (cameraShutter) {
+                cameraShutter.disabled = remaining === 0;
+                cameraShutter.setAttribute(
+                    "aria-label",
+                    remaining === 0 ? "Maximum 20 pages captured" : "Take invoice photo"
+                );
+            }
+
+            if (cameraShutterLabel) {
+                cameraShutterLabel.textContent = count === 0 ? "Take photo" : "Add next page";
+            }
+
+            if (cameraGallery)
+                cameraGallery.disabled = remaining === 0;
         };
 
         const stopCamera = () => {
