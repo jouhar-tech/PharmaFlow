@@ -1,0 +1,540 @@
+/* Invoice camera: clear multi-page capture and explicit upload hand-off. */
+.pharma-camera-modal[hidden] {
+    display: none !important;
+}
+
+.pharma-camera-modal {
+    background: #07110f;
+    color: #fff;
+}
+
+.pharma-camera-panel {
+    isolation: isolate;
+    background: #07110f;
+}
+
+.pharma-camera-view {
+    overflow: hidden;
+    background: #07110f;
+}
+
+.pharma-camera-view video {
+    object-fit: cover;
+}
+
+.pharma-camera-topbar {
+    z-index: 5;
+    grid-template-columns: 48px minmax(0, 1fr) 70px;
+    min-height: 82px;
+    padding: max(.65rem, env(safe-area-inset-top)) .9rem .65rem;
+    background: linear-gradient(180deg, rgba(2, 12, 10, .78), rgba(2, 12, 10, .18));
+}
+
+.pharma-camera-close {
+    width: 42px;
+    height: 42px;
+    border: 1px solid rgba(255,255,255,.2);
+    background: rgba(8, 25, 22, .6);
+    color: #fff;
+    font-size: 1.8rem;
+    backdrop-filter: blur(12px);
+    -webkit-backdrop-filter: blur(12px);
+}
+
+.pharma-camera-heading {
+    display: grid;
+    justify-items: center;
+    gap: .12rem;
+    min-width: 0;
+    text-align: center;
+}
+
+.pharma-camera-heading > span {
+    color: #a6e7d6;
+    font-size: .58rem;
+    font-weight: 900;
+    letter-spacing: .16em;
+}
+
+.pharma-camera-heading > strong {
+    color: #fff;
+    font-size: 1.02rem;
+    font-weight: 850;
+    line-height: 1.2;
+    text-shadow: 0 2px 8px rgba(0,0,0,.4);
+}
+
+.pharma-camera-count {
+    justify-self: end;
+    min-width: 60px;
+    padding: .48rem .6rem;
+    border: 1px solid rgba(255,255,255,.2);
+    border-radius: 999px;
+    background: rgba(8, 25, 22, .62);
+    color: #fff;
+    font-size: .72rem;
+    font-weight: 850;
+    text-align: center;
+    white-space: nowrap;
+    backdrop-filter: blur(12px);
+    -webkit-backdrop-filter: blur(12px);
+}
+
+.pharma-camera-guide {
+    position: absolute;
+    z-index: 1;
+    top: 20%;
+    bottom: 31%;
+    left: 7%;
+    right: 7%;
+    border: 1px dashed rgba(255,255,255,.72);
+    border-radius: 1rem;
+    box-shadow: 0 0 0 9999px rgba(1, 12, 10, .08);
+    pointer-events: none;
+}
+
+.pharma-camera-guide-corner {
+    position: absolute;
+    width: 28px;
+    height: 28px;
+    border-color: #b5f4e3;
+    border-style: solid;
+    filter: drop-shadow(0 1px 3px rgba(0,0,0,.5));
+}
+
+.pharma-camera-guide-corner.top-left {
+    top: -2px;
+    left: -2px;
+    border-width: 4px 0 0 4px;
+    border-radius: .7rem 0 0;
+}
+
+.pharma-camera-guide-corner.top-right {
+    top: -2px;
+    right: -2px;
+    border-width: 4px 4px 0 0;
+    border-radius: 0 .7rem 0 0;
+}
+
+.pharma-camera-guide-corner.bottom-left {
+    bottom: -2px;
+    left: -2px;
+    border-width: 0 0 4px 4px;
+    border-radius: 0 0 0 .7rem;
+}
+
+.pharma-camera-guide-corner.bottom-right {
+    right: -2px;
+    bottom: -2px;
+    border-width: 0 4px 4px 0;
+    border-radius: 0 0 .7rem;
+}
+
+.pharma-camera-tip {
+    position: absolute;
+    z-index: 3;
+    top: calc(max(.65rem, env(safe-area-inset-top)) + 5.1rem);
+    left: 1rem;
+    right: 1rem;
+    display: flex;
+    align-items: center;
+    gap: .7rem;
+    max-width: 560px;
+    margin: 0 auto;
+    padding: .7rem .85rem;
+    border: 1px solid rgba(255,255,255,.18);
+    border-radius: .9rem;
+    background: rgba(6, 22, 19, .62);
+    box-shadow: 0 8px 24px rgba(0,0,0,.16);
+    color: #fff;
+    backdrop-filter: blur(14px);
+    -webkit-backdrop-filter: blur(14px);
+    pointer-events: none;
+}
+
+.pharma-camera-tip-icon {
+    display: grid;
+    place-items: center;
+    width: 38px;
+    height: 38px;
+    flex: 0 0 38px;
+    border-radius: .7rem;
+    background: rgba(127, 224, 197, .16);
+    color: #b5f4e3;
+    font-size: 1.3rem;
+}
+
+.pharma-camera-tip > span:last-child {
+    display: grid;
+    gap: .12rem;
+    min-width: 0;
+}
+
+.pharma-camera-tip strong {
+    color: #fff;
+    font-size: .75rem;
+    font-weight: 850;
+    line-height: 1.25;
+}
+
+.pharma-camera-tip small {
+    color: rgba(255,255,255,.78);
+    font-size: .65rem;
+    line-height: 1.35;
+}
+
+.pharma-camera-bottom {
+    z-index: 4;
+    padding: 2.5rem .85rem calc(max(.85rem, env(safe-area-inset-bottom)) + .65rem);
+    background: linear-gradient(180deg, rgba(3, 13, 11, 0), rgba(3, 13, 11, .74) 24%, rgba(3, 13, 11, .96) 100%);
+}
+
+.pharma-camera-progress {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: .75rem;
+    width: 100%;
+    max-width: 560px;
+    min-height: 52px;
+    margin: 0 auto .8rem;
+    padding: .1rem .2rem;
+}
+
+.pharma-camera-progress > div {
+    display: grid;
+    gap: .17rem;
+    min-width: 0;
+}
+
+.pharma-camera-progress > div > strong {
+    color: #fff;
+    font-size: .86rem;
+    font-weight: 850;
+    line-height: 1.2;
+}
+
+.pharma-camera-progress > div > small {
+    color: rgba(255,255,255,.76);
+    font-size: .65rem;
+    line-height: 1.35;
+}
+
+.pharma-camera-limit {
+    flex: 0 0 auto;
+    padding: .32rem .52rem;
+    border: 1px solid rgba(255,255,255,.15);
+    border-radius: 999px;
+    background: rgba(255,255,255,.1);
+    color: rgba(255,255,255,.86);
+    font-size: .58rem;
+    font-weight: 750;
+    white-space: nowrap;
+}
+
+.pharma-camera-controls {
+    display: grid;
+    grid-template-columns: 72px 86px minmax(132px, 1fr);
+    align-items: center;
+    gap: .6rem;
+    width: 100%;
+    max-width: 560px;
+    margin: 0 auto;
+}
+
+.pharma-camera-gallery {
+    justify-self: stretch;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: .12rem;
+    min-width: 0;
+    min-height: 68px;
+    padding: .25rem .1rem;
+    border: 1px solid rgba(255,255,255,.12);
+    border-radius: .85rem;
+    background: rgba(255,255,255,.09);
+    color: #fff;
+    font: inherit;
+}
+
+.pharma-camera-gallery-thumb {
+    width: 32px;
+    height: 32px;
+    border-radius: .6rem;
+    background: rgba(255,255,255,.12);
+    color: #c6f6e8;
+    font-size: 1.15rem;
+}
+
+.pharma-camera-gallery strong {
+    color: #fff;
+    font-size: .67rem;
+    font-weight: 850;
+    line-height: 1.15;
+}
+
+.pharma-camera-gallery small {
+    color: rgba(255,255,255,.68);
+    font-size: .52rem;
+    line-height: 1.1;
+}
+
+.pharma-camera-gallery:disabled {
+    opacity: .4;
+    cursor: not-allowed;
+}
+
+.pharma-camera-shutter-wrap {
+    display: grid;
+    justify-items: center;
+    align-content: center;
+    gap: .35rem;
+    min-width: 0;
+}
+
+.pharma-camera-shutter {
+    width: 76px;
+    height: 76px;
+    border: 4px solid rgba(255,255,255,.94);
+    background: rgba(255,255,255,.08);
+    box-shadow: 0 0 0 4px rgba(0,0,0,.28), 0 6px 20px rgba(0,0,0,.25);
+}
+
+.pharma-camera-shutter span {
+    width: 60px;
+    height: 60px;
+    background: #fff;
+    transition: transform .12s ease, background .12s ease;
+}
+
+.pharma-camera-shutter:active span {
+    transform: scale(.9);
+    background: #d7f7ed;
+}
+
+.pharma-camera-shutter:disabled {
+    opacity: .45;
+    cursor: not-allowed;
+}
+
+.pharma-camera-shutter-wrap > strong {
+    color: #fff;
+    font-size: .65rem;
+    font-weight: 850;
+    line-height: 1.15;
+    text-align: center;
+    white-space: nowrap;
+}
+
+.pharma-camera-done {
+    justify-self: stretch;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: .48rem;
+    width: 100%;
+    min-width: 0;
+    min-height: 64px;
+    height: auto;
+    padding: .62rem .58rem;
+    border: 1px solid rgba(255,255,255,.1);
+    border-radius: .9rem;
+    background: linear-gradient(135deg, #1ca58e, #08796d);
+    color: #fff;
+    box-shadow: 0 8px 22px rgba(0,0,0,.2);
+    text-align: left;
+    white-space: normal;
+    transition: transform .15s ease, opacity .15s ease, box-shadow .15s ease;
+}
+
+.pharma-camera-done:disabled {
+    opacity: .52;
+    background: linear-gradient(135deg, #54746e, #34534d);
+    box-shadow: none;
+    cursor: not-allowed;
+}
+
+.pharma-camera-done:not(:disabled):active {
+    transform: scale(.98);
+    box-shadow: 0 4px 12px rgba(0,0,0,.2);
+}
+
+.pharma-camera-done-icon {
+    display: grid;
+    place-items: center;
+    width: 30px;
+    height: 30px;
+    flex: 0 0 30px;
+    border-radius: .6rem;
+    background: rgba(255,255,255,.16);
+    color: #fff;
+    font-size: 1.25rem;
+    font-weight: 900;
+}
+
+.pharma-camera-done-copy {
+    display: grid;
+    gap: .2rem;
+    min-width: 0;
+}
+
+.pharma-camera-done-copy strong {
+    color: #fff;
+    font-size: .7rem;
+    font-weight: 900;
+    line-height: 1.15;
+}
+
+.pharma-camera-done-copy small {
+    color: rgba(255,255,255,.8);
+    font-size: .55rem;
+    font-weight: 650;
+    line-height: 1.2;
+}
+
+.pharma-camera-done-arrow {
+    flex: 0 0 auto;
+    color: rgba(255,255,255,.8);
+    font-size: 1.25rem;
+    font-weight: 500;
+}
+
+.pharma-camera-done[hidden] {
+    display: none !important;
+}
+
+body.pharma-camera-open {
+    overflow: hidden;
+}
+
+@media (max-width: 575.98px) {
+    .pharma-camera-topbar {
+        grid-template-columns: 44px minmax(0, 1fr) 62px;
+        min-height: 76px;
+        padding-left: .65rem;
+        padding-right: .65rem;
+    }
+
+    .pharma-camera-heading > strong {
+        font-size: .96rem;
+    }
+
+    .pharma-camera-count {
+        min-width: 56px;
+        padding: .42rem .48rem;
+        font-size: .67rem;
+    }
+
+    .pharma-camera-guide {
+        top: 22%;
+        bottom: 33%;
+        left: 6%;
+        right: 6%;
+    }
+
+    .pharma-camera-tip {
+        top: calc(max(.65rem, env(safe-area-inset-top)) + 4.7rem);
+        left: .7rem;
+        right: .7rem;
+        padding: .62rem .72rem;
+    }
+
+    .pharma-camera-tip-icon {
+        width: 34px;
+        height: 34px;
+        flex-basis: 34px;
+    }
+
+    .pharma-camera-tip strong {
+        font-size: .7rem;
+    }
+
+    .pharma-camera-tip small {
+        font-size: .6rem;
+    }
+
+    .pharma-camera-bottom {
+        padding: 2.25rem .65rem calc(max(.7rem, env(safe-area-inset-bottom)) + .5rem);
+    }
+
+    .pharma-camera-progress {
+        min-height: 48px;
+        margin-bottom: .65rem;
+    }
+
+    .pharma-camera-progress > div > strong {
+        font-size: .8rem;
+    }
+
+    .pharma-camera-progress > div > small {
+        font-size: .6rem;
+    }
+
+    .pharma-camera-controls {
+        grid-template-columns: 64px 78px minmax(124px, 1fr);
+        gap: .45rem;
+    }
+
+    .pharma-camera-gallery {
+        min-height: 64px;
+    }
+
+    .pharma-camera-shutter {
+        width: 70px;
+        height: 70px;
+    }
+
+    .pharma-camera-shutter span {
+        width: 56px;
+        height: 56px;
+    }
+
+    .pharma-camera-done {
+        min-height: 62px;
+        gap: .38rem;
+        padding: .55rem .45rem;
+    }
+
+    .pharma-camera-done-icon {
+        width: 27px;
+        height: 27px;
+        flex-basis: 27px;
+    }
+
+    .pharma-camera-done-copy strong {
+        font-size: .66rem;
+    }
+
+    .pharma-camera-done-copy small {
+        font-size: .52rem;
+    }
+}
+
+@media (max-width: 350px) {
+    .pharma-camera-controls {
+        grid-template-columns: 58px 70px minmax(116px, 1fr);
+        gap: .35rem;
+    }
+
+    .pharma-camera-done {
+        gap: .28rem;
+        padding: .5rem .35rem;
+    }
+
+    .pharma-camera-done-arrow {
+        display: none;
+    }
+
+    .pharma-camera-done-copy strong {
+        font-size: .61rem;
+    }
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .pharma-camera-shutter span,
+    .pharma-camera-done {
+        transition: none;
+    }
+}
