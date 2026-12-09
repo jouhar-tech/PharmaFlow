@@ -83,10 +83,18 @@
             || isPurchasePage || isPurchaseDistributorPage || isAdminPage) ? "list"
         : "generic";
 }
-<html lang="en">
+<html lang="en" class="@(isMedianApp ? "median-app" : "")">
 <head>
     <meta charset="utf-8" />
-    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    @if (isMedianApp)
+    {
+        <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+        <link rel="stylesheet" href="~/css/median-app-gestures.css" asp-append-version="true" />
+    }
+    else
+    {
+        <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    }
     <title>@ViewData["Title"] - @businessName</title>
     <script>
         (() => {

@@ -1,0 +1,5 @@
+/* Prevent page pinch-zoom inside the Median mobile app.
+   Keep single-finger vertical/horizontal panning enabled for normal scrolling. */
+html.median-app {
+    touch-action: pan-x pan-y;
+}
