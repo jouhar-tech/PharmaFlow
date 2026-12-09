@@ -261,6 +261,8 @@
             // A granted OS permission means notifications are already allowed.
             // Register/sync the FCM token automatically; do not demand a second
             // in-app Enable tap after the user enabled notifications in Android Settings.
+            if (nativePushStatus)
+                nativePushStatus.textContent = "Notifications are allowed. Connecting this phone to PharmaHex...";
             return await registerNativeFcmDevice();
         } catch (error) {
             console.warn("PharmaHex native notification registration could not be synced.", error);
