@@ -21,6 +21,7 @@
     const isAuthenticatedAppSession =
         document.body?.dataset?.pharmahexAuthenticated === "true";
     let nativeRequestInProgress = false;
+    let nativeRefreshInProgress = false;
 
     const invokeFcm = (method, options = {}) => new Promise((resolve, reject) => {
         const bridge = getFcmBridge();
@@ -219,26 +220,28 @@
 
     const refreshNativeFcmRegistration = async () => {
         const bridge = getFcmBridge();
-        if (!bridge) return false;
+        if (!bridge || nativeRefreshInProgress || nativeRequestInProgress) return false;
+
+        nativeRefreshInProgress = true;
 
         if (nativePushCard) nativePushCard.hidden = false;
         if (browserPushCard) browserPushCard.hidden = true;
 
-        if (localStorage.getItem(nativeOptOutKey) === "true") {
-            setNativeDisabledUi("Notifications are turned off in PharmaHex on this device. Tap Enable whenever you want to receive alerts again.");
-            return false;
-        }
-
         try {
+            if (localStorage.getItem(nativeOptOutKey) === "true") {
+                setNativeDisabledUi("Notifications are turned off in PharmaHex on this device. Tap Enable whenever you want to receive alerts again.");
+                return false;
+            }
+
             const permission = await invokeFcm("checkPermission");
 
             if (!permission.granted) {
                 const alreadyPrompted =
                     localStorage.getItem(nativePermissionPromptKey) === "true";
 
-                // On Android 13+ and iOS, ask once after a user has signed in.
-                // Android 12 and below may report permission as granted
-                // automatically, so those users are asked to tap Enable instead.
+                // Android 13+ and iOS can show a native permission prompt.
+                // Older Android versions may grant notification permission
+                // automatically and therefore do not display a system dialog.
                 if (!alreadyPrompted && isAuthenticatedAppSession) {
                     return await requestNativeFcmPermission({
                         automatic: true,
@@ -255,21 +258,21 @@
                 return false;
             }
 
-            // A granted Android 12-or-below permission is not proof that the
-            // customer opted in; require the explicit Enable action in that case.
-            if (localStorage.getItem(nativeOptInKey) !== "true") {
-                setNativeDisabledUi("Notifications are available on this phone. Tap Enable to activate PharmaHex alerts.");
-                return false;
-            }
-
+            // A granted OS permission means notifications are already allowed.
+            // Register/sync the FCM token automatically; do not demand a second
+            // in-app Enable tap after the user enabled notifications in Android Settings.
+            if (nativePushStatus)
+                nativePushStatus.textContent = "Notifications are allowed. Connecting this phone to PharmaHex...";
             return await registerNativeFcmDevice();
         } catch (error) {
             console.warn("PharmaHex native notification registration could not be synced.", error);
             setNativeDisabledUi(
-                "PharmaHex could not verify notification permission. Reopen the app or use Enable to try again.",
+                error?.message || "PharmaHex could not connect this phone to notifications. Tap Enable to try again.",
                 { showSettings: localStorage.getItem(nativePermissionPromptKey) === "true" }
             );
             return false;
+        } finally {
+            nativeRefreshInProgress = false;
         }
     };
 
@@ -345,10 +348,14 @@
 
         // Users may grant/revoke permission in Android Settings while PharmaHex
         // is backgrounded. Re-check it when they return to the app.
-        document.addEventListener("visibilitychange", () => {
+        const refreshWhenAppReturns = () => {
             if (document.visibilityState === "visible")
                 refreshNativeFcmRegistration();
-        });
+        };
+
+        document.addEventListener("visibilitychange", refreshWhenAppReturns);
+        window.addEventListener("focus", refreshWhenAppReturns);
+        window.addEventListener("pageshow", refreshWhenAppReturns);
     };
 
         const base64UrlToBytes = value => {
