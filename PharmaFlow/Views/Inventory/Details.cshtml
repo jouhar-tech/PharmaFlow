@@ -53,6 +53,30 @@
     }
 
     <main class="inventory-details-v2-content">
+        @if (Model.MatchingEntries.Count > 1)
+        {
+            <section class="inventory-details-v2-card inventory-grouped-source-card" aria-labelledby="inventoryGroupedSourcesTitle">
+                <h2 id="inventoryGroupedSourcesTitle">Combined stock entries</h2>
+                <p>This inventory card combines @Model.MatchingEntries.Count matching product-and-batch entries. Open an entry below to edit or remove that specific source record.</p>
+                <div class="inventory-grouped-source-list">
+                    @foreach (var entry in Model.MatchingEntries)
+                    {
+                        <a asp-controller="Inventory"
+                           asp-action="Details"
+                           asp-route-productId="@entry.ProductId"
+                           asp-route-batchId="@entry.BatchId"
+                           asp-route-returnTo="@Model.ReturnTo">
+                            <span>
+                                <strong>@entry.ProductName</strong>
+                                <small>Batch @entry.BatchNumber</small>
+                            </span>
+                            <span class="inventory-grouped-source-qty">Qty @entry.QuantityOnHand.ToString("0.##")</span>
+                        </a>
+                    }
+                </div>
+            </section>
+        }
+
         @if (batch is null)
         {
             <section class="inventory-details-v2-card">

@@ -302,6 +302,7 @@ public sealed class InventoryController : Controller
         try
         {
             Product? product;
+            var productWasCreatedForRequest = false;
 
         if (model.ExistingProductId.HasValue)
         {
@@ -369,6 +370,7 @@ public sealed class InventoryController : Controller
 
                 _dbContext.Products.Add(product);
                 await _dbContext.SaveChangesAsync(cancellationToken);
+                productWasCreatedForRequest = true;
             }
             else
             {
@@ -399,6 +401,7 @@ public sealed class InventoryController : Controller
 
                 _dbContext.Products.Add(product);
                 await _dbContext.SaveChangesAsync(cancellationToken);
+                productWasCreatedForRequest = true;
             }
             else
             {
@@ -410,11 +413,109 @@ public sealed class InventoryController : Controller
         var suppliedBatchNumber = model.BatchNumber;
         if (!string.IsNullOrWhiteSpace(suppliedBatchNumber))
         {
+            var requestedBatchIdentity = InventoryStockGrouping.CreateProductIdentityKey(
+                product.CatalogId,
+                product.Barcode,
+                product.ProductName,
+                product.GenericName,
+                product.BrandName,
+                product.DosageForm,
+                product.Strength,
+                product.PackSize);
+            var requestedSellingPrice = decimal.Round(model.Mrp, 2, MidpointRounding.AwayFromZero);
+            var requestedQuantity = decimal.Round(model.Quantity, 2, MidpointRounding.AwayFromZero);
+
+            // Match across Product rows as well as batches. This covers products first
+            // entered manually and later linked through the global catalogue.
+            var sameBatchCandidates = await _dbContext.ProductBatches
+                .Include(batch => batch.Product)
+                .Where(batch =>
+                    batch.Product.ProfileId == profileId &&
+                    batch.BatchNumber.Trim().ToLower() == suppliedBatchNumber.ToLower())
+                .ToListAsync(cancellationToken);
+
+            var sameProductBatchCandidates = sameBatchCandidates
+                .Where(batch => InventoryStockGrouping.CreateProductIdentityKey(
+                    batch.Product.CatalogId,
+                    batch.Product.Barcode,
+                    batch.Product.ProductName,
+                    batch.Product.GenericName,
+                    batch.Product.BrandName,
+                    batch.Product.DosageForm,
+                    batch.Product.Strength,
+                    batch.Product.PackSize) == requestedBatchIdentity)
+                .ToList();
+
+            if (sameProductBatchCandidates.Count > 0)
+            {
+                var matchingBatch = sameProductBatchCandidates
+                    .Where(batch =>
+                        batch.ExpiryDate == model.ExpiryDate &&
+                        batch.SellingUnitPrice == requestedSellingPrice &&
+                        !batch.IsQuarantined)
+                    .OrderByDescending(batch => batch.IsActive)
+                    .ThenBy(batch => batch.BatchId)
+                    .FirstOrDefault();
+
+                var matchingBatchIsQuarantined = sameProductBatchCandidates.Any(batch =>
+                    batch.ExpiryDate == model.ExpiryDate &&
+                    batch.SellingUnitPrice == requestedSellingPrice &&
+                    batch.IsQuarantined);
+
+                if (matchingBatch is null && matchingBatchIsQuarantined)
+                {
+                    await transaction.RollbackAsync(CancellationToken.None);
+                    ModelState.AddModelError(
+                        nameof(model.BatchNumber),
+                        "This batch is quarantined and cannot receive additional stock.");
+                    return View(model);
+                }
+
+                // Same product and batch number with a different expiry or selling
+                // price remains a separate stock entry. Only exact matches merge.
+                if (matchingBatch is not null)
+                {
+                    if (matchingBatch.QuantityOnHand + requestedQuantity > 999_999_999m)
+                    {
+                        await transaction.RollbackAsync(CancellationToken.None);
+                        ModelState.AddModelError(
+                            nameof(model.Quantity),
+                            "The resulting batch quantity exceeds the supported limit.");
+                        return View(model);
+                    }
+
+                    // If this request created a catalogue Product row but an equivalent
+                    // manual Product already owns the batch, discard the unused new row.
+                    if (productWasCreatedForRequest && product.ProductId != matchingBatch.ProductId)
+                        _dbContext.Products.Remove(product);
+
+                    matchingBatch.QuantityOnHand = decimal.Round(
+                        matchingBatch.QuantityOnHand + requestedQuantity,
+                        2,
+                        MidpointRounding.AwayFromZero);
+                    matchingBatch.IsActive = true;
+                    matchingBatch.Product.IsActive = true;
+                    matchingBatch.UpdatedAt = DateTime.UtcNow;
+                    matchingBatch.Product.UpdatedAt = DateTime.UtcNow;
+
+                    await _dbContext.SaveChangesAsync(cancellationToken);
+                    await transaction.CommitAsync(cancellationToken);
+
+                    TempData["InventoryMessage"] =
+                        $"Added {requestedQuantity:0.##} units to existing batch {matchingBatch.BatchNumber}.";
+                    return RedirectToAction(nameof(Index));
+                }
+            }
+
+            var requestedSellingPriceForDuplicateCheck =
+                decimal.Round(model.Mrp, 2, MidpointRounding.AwayFromZero);
             var duplicateBatchNumber = await _dbContext.ProductBatches
                 .AsNoTracking()
                 .AnyAsync(
                     batch => batch.ProductId == product.ProductId &&
-                             batch.BatchNumber.ToLower() == suppliedBatchNumber.ToLower(),
+                             batch.BatchNumber.Trim().ToLower() == suppliedBatchNumber.ToLower() &&
+                             batch.ExpiryDate == model.ExpiryDate &&
+                             batch.SellingUnitPrice == requestedSellingPriceForDuplicateCheck,
                     cancellationToken);
 
             if (duplicateBatchNumber)
@@ -523,6 +624,66 @@ public sealed class InventoryController : Controller
                 return NotFound();
 
             var product = clickedBatch.Product;
+            var productIdentityKey = InventoryStockGrouping.CreateProductIdentityKey(
+                product.CatalogId,
+                product.Barcode,
+                product.ProductName,
+                product.GenericName,
+                product.BrandName,
+                product.DosageForm,
+                product.Strength,
+                product.PackSize);
+
+            var matchingBatchRows = await _dbContext.ProductBatches
+                .AsNoTracking()
+                .Where(b =>
+                    b.Product.ProfileId == profileId &&
+                    b.Product.IsActive &&
+                    b.IsActive &&
+                    !b.IsQuarantined &&
+                    b.QuantityOnHand > 0 &&
+                    b.BatchNumber.Trim().ToLower() == selectedBatch.BatchNumber.Trim().ToLower() &&
+                    b.ExpiryDate == selectedBatch.ExpiryDate &&
+                    b.SellingUnitPrice == selectedBatch.SellingUnitPrice)
+                .Select(b => new
+                {
+                    b.ProductId,
+                    b.BatchId,
+                    b.BatchNumber,
+                    b.QuantityOnHand,
+                    ProductName = b.Product.ProductName,
+                    b.Product.CatalogId,
+                    b.Product.Barcode,
+                    b.Product.GenericName,
+                    b.Product.BrandName,
+                    b.Product.DosageForm,
+                    b.Product.Strength,
+                    b.Product.PackSize
+                })
+                .ToListAsync(cancellationToken);
+
+            var matchingEntries = matchingBatchRows
+                .Where(row => InventoryStockGrouping.CreateProductIdentityKey(
+                    row.CatalogId,
+                    row.Barcode,
+                    row.ProductName,
+                    row.GenericName,
+                    row.BrandName,
+                    row.DosageForm,
+                    row.Strength,
+                    row.PackSize) == productIdentityKey)
+                .OrderBy(row => row.ProductName)
+                .ThenBy(row => row.BatchId)
+                .Select(row => new InventoryGroupedSourceViewModel
+                {
+                    ProductId = row.ProductId,
+                    BatchId = row.BatchId,
+                    ProductName = row.ProductName,
+                    BatchNumber = row.BatchNumber,
+                    QuantityOnHand = row.QuantityOnHand
+                })
+                .ToList();
+
             var distributorName = await GetBatchDistributorNameAsync(
                 profileId,
                 selectedBatch.BatchId,
@@ -548,7 +709,8 @@ public sealed class InventoryController : Controller
                 IsBatchContext = true,
                 ReturnTo = NormalizeReturnTo(returnTo),
                 SelectedBatch = selectedBatch,
-                Batches = batches
+                Batches = batches,
+                MatchingEntries = matchingEntries
             };
 
             ViewData["Title"] = "Product Details";
@@ -1057,6 +1219,9 @@ public sealed class InventoryController : Controller
                     ProductName = batch.Product.ProductName,
                     GenericName = batch.Product.GenericName,
                     BrandName = batch.Product.BrandName,
+                    DosageForm = batch.Product.DosageForm,
+                    Strength = batch.Product.Strength,
+                    PackSize = batch.Product.PackSize,
                     Barcode = batch.Product.Barcode,
                     BatchNumber = batch.BatchNumber,
                     Quantity = batch.QuantityOnHand,
@@ -1076,48 +1241,76 @@ public sealed class InventoryController : Controller
         reorderQueryStopwatch.Stop();
 
         var mappingStopwatch = Stopwatch.StartNew();
-        var items = rows.Select(row =>
-        {
-            var daysLeft = row.ExpiryDate.DayNumber - today.DayNumber;
-            var isLowStock = row.Quantity < 3;
-            var isExpiring = daysLeft >= 0 && daysLeft <= 90;
-
-            var savedReorderItem = savedReorderItems.FirstOrDefault(saved =>
-                saved.ProductId == row.ProductId ||
-                (!saved.ProductId.HasValue &&
-                    ((row.CatalogId.HasValue &&
-                        (saved.CatalogId == row.CatalogId ||
-                         saved.Product != null && saved.Product.CatalogId == row.CatalogId)) ||
-                     (!string.IsNullOrWhiteSpace(row.Barcode) &&
-                        ((saved.Barcode != null &&
-                          string.Equals(saved.Barcode.Trim(), row.Barcode.Trim(), StringComparison.OrdinalIgnoreCase)) ||
-                         (saved.Product?.Barcode != null &&
-                          string.Equals(saved.Product.Barcode.Trim(), row.Barcode.Trim(), StringComparison.OrdinalIgnoreCase)))) ||
-                     string.Equals(
-                         (saved.Product?.ProductName ?? saved.ProductName ?? string.Empty).Trim(),
-                         row.ProductName.Trim(),
-                         StringComparison.OrdinalIgnoreCase))));
-
-            return new InventoryItemViewModel
+        var items = rows
+            .GroupBy(row => InventoryStockGrouping.CreateBatchGroupKey(
+                InventoryStockGrouping.CreateProductIdentityKey(
+                    row.CatalogId,
+                    row.Barcode,
+                    row.ProductName,
+                    row.GenericName,
+                    row.BrandName,
+                    row.DosageForm,
+                    row.Strength,
+                    row.PackSize),
+                row.BatchNumber,
+                row.ExpiryDate,
+                row.SellingUnitPrice,
+                row.BatchId))
+            .Select(group =>
             {
-                ProductId = row.ProductId,
-                BatchId = row.BatchId,
-                ReorderListItemId = savedReorderItem?.ReorderListItemId,
-                ProductName = row.ProductName,
-                GenericName = row.GenericName,
-                BrandName = row.BrandName,
-                Barcode = row.Barcode,
-                BatchNumber = row.BatchNumber,
-                Quantity = row.Quantity,
-                ReorderLevel = row.ReorderLevel,
-                ExpiryDate = row.ExpiryDate,
-                DaysLeft = daysLeft,
-                SellingUnitPrice = row.SellingUnitPrice,
-                StockValue = row.Quantity * row.SellingUnitPrice,
-                IsLowStock = isLowStock,
-                IsExpiring = isExpiring
-            };
-        }).ToList();
+                var row = group.First();
+                var quantity = group.Sum(item => item.Quantity);
+                var stockValue = group.Sum(item => item.Quantity * item.SellingUnitPrice);
+                var productIds = group.Select(item => item.ProductId).ToHashSet();
+                var productIdentityKey = InventoryStockGrouping.CreateProductIdentityKey(
+                    row.CatalogId,
+                    row.Barcode,
+                    row.ProductName,
+                    row.GenericName,
+                    row.BrandName,
+                    row.DosageForm,
+                    row.Strength,
+                    row.PackSize);
+                var daysLeft = row.ExpiryDate.DayNumber - today.DayNumber;
+                var isLowStock = quantity < 3m;
+                var isExpiring = daysLeft >= 0 && daysLeft <= 90;
+
+                var savedReorderItem = savedReorderItems.FirstOrDefault(saved =>
+                    (saved.ProductId.HasValue && productIds.Contains(saved.ProductId.Value)) ||
+                    InventoryStockGrouping.CreateProductIdentityKey(
+                        saved.CatalogId ?? saved.Product?.CatalogId,
+                        saved.Barcode ?? saved.Product?.Barcode,
+                        saved.Product?.ProductName ?? saved.ProductName,
+                        saved.Product?.GenericName ?? saved.GenericName,
+                        saved.Product?.BrandName ?? saved.BrandName,
+                        saved.Product?.DosageForm,
+                        saved.Product?.Strength,
+                        saved.Product?.PackSize) == productIdentityKey);
+
+                return new InventoryItemViewModel
+                {
+                    ProductId = row.ProductId,
+                    BatchId = row.BatchId,
+                    ReorderListItemId = savedReorderItem?.ReorderListItemId,
+                    ProductName = row.ProductName,
+                    GenericName = row.GenericName,
+                    BrandName = row.BrandName,
+                    Barcode = row.Barcode,
+                    BatchNumber = row.BatchNumber,
+                    Quantity = quantity,
+                    ReorderLevel = row.ReorderLevel,
+                    ExpiryDate = row.ExpiryDate,
+                    DaysLeft = daysLeft,
+                    SellingUnitPrice = row.SellingUnitPrice,
+                    StockValue = stockValue,
+                    IsLowStock = isLowStock,
+                    IsExpiring = isExpiring,
+                    SourceEntryCount = group.Count()
+                };
+            })
+            .OrderBy(item => item.ProductName)
+            .ThenBy(item => item.ExpiryDate)
+            .ToList();
 
         mappingStopwatch.Stop();
         totalStopwatch.Stop();

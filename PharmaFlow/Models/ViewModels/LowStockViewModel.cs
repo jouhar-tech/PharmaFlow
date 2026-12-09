@@ -24,4 +24,5 @@ public sealed class LowStockItemViewModel
     public DateOnly ExpiryDate { get; init; }
     public decimal SellingUnitPrice { get; init; }
     public decimal StockValue { get; init; }
+    public int SourceEntryCount { get; init; } = 1;
 }
