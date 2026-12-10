@@ -54,9 +54,6 @@
         let rotation = 0;
         let enhanceText = false;
         const MAX_FILE_SIZE = 25 * 1024 * 1024;
-        // Gemini inline requests have a 20 MB total request limit; Base64 adds
-        // about 33% overhead, so leave headroom for the invoice prompt and JSON.
-        const MAX_GEMINI_INLINE_IMAGE_BYTES = 12 * 1024 * 1024;
         const MAX_PDF_PAGES = 20;
         const MAX_CAMERA_FILES = 20;
         let cameraStream = null;
@@ -545,14 +542,10 @@
 
             const angle = ((rotation % 360) + 360) % 360;
 
-            // Normal images within a safe inline-request size need no browser-side
-            // decoding, dimension check, canvas drawing or JPEG conversion.
-            // Larger images are still compressed to stay within Gemini's request limit.
-            if (
-                angle === 0 &&
-                !enhanceText &&
-                file.size <= MAX_GEMINI_INLINE_IMAGE_BYTES
-            ) {
+            // Normal invoice images are sent as-is. Client and server both enforce
+            // a 25 MB file limit; Gemini's current inline payload limit is 100 MB.
+            // Do not decode, inspect dimensions, draw to canvas or re-encode by default.
+            if (angle === 0 && !enhanceText) {
                 preparedInvoiceImages.add(file);
                 return file;
             }
@@ -822,17 +815,11 @@
                     let analysisFile = validFiles[index];
                     if (analysisFile.type.startsWith("image/")) {
                         const hasImageEdits = rotation !== 0 || enhanceText;
-                        const needsSizeOptimization =
-                            analysisFile.size > MAX_GEMINI_INLINE_IMAGE_BYTES;
                         updateOcrStatus(
-                            hasImageEdits
-                                ? "Applying image edits..."
-                                : (needsSizeOptimization ? "Optimising large image..." : "Sending original image..."),
+                            hasImageEdits ? "Applying image edits..." : "Sending original image...",
                             hasImageEdits
                                 ? "Applying the rotation or text enhancement you selected."
-                                : (needsSizeOptimization
-                                    ? "Compressing this large image before sending it to Gemini."
-                                    : "Skipping unnecessary image conversion and sending the original file."),
+                                : "Skipping unnecessary image conversion and sending the original file.",
                             Math.round((index / validFiles.length) * 90) + 10
                         );
                         analysisFile = await prepareImageForAnalysis(analysisFile);
