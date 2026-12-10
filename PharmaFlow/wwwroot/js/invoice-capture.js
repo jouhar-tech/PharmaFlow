@@ -48,8 +48,11 @@
 
         let pendingFile = null;
         let pendingSourceType = "upload";
-        // Prevent the single-file preview path from compressing an image twice.
+        // Prevent already-prepared files from being encoded more than once.
         const preparedInvoiceImages = new WeakSet();
+        // Camera capture already creates a high-quality JPEG. Reuse it only when
+        // the user has not requested additional rotation or text enhancement.
+        const cameraCaptureImages = new WeakSet();
         let previewUrl = null;
         let rotation = 0;
         let enhanceText = false;
@@ -227,16 +230,24 @@
                 return;
             }
 
-            cameraFiles.push(
-                new File(
-                    [blob],
-                    "invoice-camera-" + (cameraFiles.length + 1) + ".jpg",
-                    {
-                        type: "image/jpeg",
-                        lastModified: Date.now()
-                    }
-                )
+            const cameraFile = new File(
+                [blob],
+                "invoice-camera-" + (cameraFiles.length + 1) + ".jpg",
+                {
+                    type: "image/jpeg",
+                    lastModified: Date.now()
+                }
             );
+
+            // Camera capture has already drawn and JPEG-encoded this image.
+            // Skip a second decode/canvas/JPEG encode when it already meets the
+            // same limits used by invoice preparation.
+            const cameraMaxDimension = Math.max(cameraCanvas.width, cameraCanvas.height);
+            if (cameraMaxDimension <= 3000 && blob.size <= 8 * 1024 * 1024) {
+                cameraCaptureImages.add(cameraFile);
+            }
+
+            cameraFiles.push(cameraFile);
 
             updateCameraCaptureUi();
         };
@@ -539,6 +550,10 @@
             }
 
             const angle = ((rotation % 360) + 360) % 360;
+            if (cameraCaptureImages.has(file) && angle === 0 && !enhanceText) {
+                return file;
+            }
+
             const preparationStartedAt = performance.now();
             const objectUrl = URL.createObjectURL(file);
 
@@ -559,10 +574,22 @@
                     throw new Error("The invoice image has invalid dimensions.");
                 }
 
-                // Keep a large enough image for small batch/expiry text, while
-                // avoiding unnecessarily huge phone-camera uploads to Gemini.
+                // Avoid an expensive canvas draw + JPEG encode when the original
+                // image is already within upload limits and no edits were selected.
                 const maxDimension = 3000;
                 const sourceMaxDimension = Math.max(image.naturalWidth, image.naturalHeight);
+                if (
+                    angle === 0 &&
+                    !enhanceText &&
+                    sourceMaxDimension <= maxDimension &&
+                    file.size <= 8 * 1024 * 1024
+                ) {
+                    preparedInvoiceImages.add(file);
+                    return file;
+                }
+
+                // Keep a large enough image for small batch/expiry text, while
+                // avoiding unnecessarily huge phone-camera uploads to Gemini.
                 const scale = Math.min(1, maxDimension / sourceMaxDimension);
                 const sourceWidth = Math.max(1, Math.round(image.naturalWidth * scale));
                 const sourceHeight = Math.max(1, Math.round(image.naturalHeight * scale));
@@ -649,7 +676,11 @@
             scanner?.removeAttribute("hidden");
             document.body.classList.add("invoice-scanner-open");
             if (scannerTitle) scannerTitle.textContent = "Preparing invoice";
-            updateOcrStatus("Preparing invoice image...", "Applying the selected rotation and text enhancement.", 10);
+            updateOcrStatus(
+                "Checking invoice image...",
+                "Already-optimised camera photos skip extra processing. Larger images are resized only when needed.",
+                10
+            );
 
             try {
                 const file = await prepareImageForAnalysis(pendingFile);
