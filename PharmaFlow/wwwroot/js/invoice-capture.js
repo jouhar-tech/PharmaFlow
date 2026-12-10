@@ -227,16 +227,24 @@
                 return;
             }
 
-            cameraFiles.push(
-                new File(
-                    [blob],
-                    "invoice-camera-" + (cameraFiles.length + 1) + ".jpg",
-                    {
-                        type: "image/jpeg",
-                        lastModified: Date.now()
-                    }
-                )
+            const cameraFile = new File(
+                [blob],
+                "invoice-camera-" + (cameraFiles.length + 1) + ".jpg",
+                {
+                    type: "image/jpeg",
+                    lastModified: Date.now()
+                }
             );
+
+            // Camera capture has already drawn and JPEG-encoded this image.
+            // Skip a second decode/canvas/JPEG encode when it already meets the
+            // same limits used by invoice preparation.
+            const cameraMaxDimension = Math.max(cameraCanvas.width, cameraCanvas.height);
+            if (cameraMaxDimension <= 3000 && blob.size <= 8 * 1024 * 1024) {
+                preparedInvoiceImages.add(cameraFile);
+            }
+
+            cameraFiles.push(cameraFile);
 
             updateCameraCaptureUi();
         };
@@ -649,7 +657,11 @@
             scanner?.removeAttribute("hidden");
             document.body.classList.add("invoice-scanner-open");
             if (scannerTitle) scannerTitle.textContent = "Preparing invoice";
-            updateOcrStatus("Preparing invoice image...", "Applying the selected rotation and text enhancement.", 10);
+            updateOcrStatus(
+                "Checking invoice image...",
+                "Already-optimised camera photos skip extra processing. Larger images are resized only when needed.",
+                10
+            );
 
             try {
                 const file = await prepareImageForAnalysis(pendingFile);
