@@ -1,10 +1,13 @@
 name: Deploy PharmaHex to MonsterASP
 
 on:
-  push:
-    branches:
-      - main
   workflow_dispatch:
+    inputs:
+      confirm_production:
+        description: "I have tested this version locally and approve deployment to production"
+        required: true
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -16,6 +19,7 @@ concurrency:
 jobs:
   build-and-deploy:
     name: Build and deploy PharmaHex
+    if: github.ref == 'refs/heads/main' && inputs.confirm_production
     runs-on: windows-latest
 
     steps:
