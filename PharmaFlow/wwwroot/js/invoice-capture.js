@@ -48,11 +48,8 @@
 
         let pendingFile = null;
         let pendingSourceType = "upload";
-        // Prevent already-prepared files from being encoded more than once.
+        // Prevent files with explicitly selected edits from being processed twice.
         const preparedInvoiceImages = new WeakSet();
-        // Camera capture already creates a high-quality JPEG. Reuse it only when
-        // the user has not requested additional rotation or text enhancement.
-        const cameraCaptureImages = new WeakSet();
         let previewUrl = null;
         let rotation = 0;
         let enhanceText = false;
@@ -239,14 +236,8 @@
                 }
             );
 
-            // Camera capture has already drawn and JPEG-encoded this image.
-            // Skip a second decode/canvas/JPEG encode when it already meets the
-            // same limits used by invoice preparation.
-            const cameraMaxDimension = Math.max(cameraCanvas.width, cameraCanvas.height);
-            if (cameraMaxDimension <= 3000 && blob.size <= 8 * 1024 * 1024) {
-                cameraCaptureImages.add(cameraFile);
-            }
-
+            // The camera already produced a JPEG. The normal path sends it directly;
+            // image decoding is only needed when the user explicitly requests an edit.
             cameraFiles.push(cameraFile);
 
             updateCameraCaptureUi();
@@ -550,7 +541,15 @@
             }
 
             const angle = ((rotation % 360) + 360) % 360;
-            if (cameraCaptureImages.has(file) && angle === 0 && !enhanceText) {
+
+            // Supported image types can go straight to Gemini without decoding,
+            // dimension checks, canvas drawing or JPEG re-encoding. Client/server
+            // enforce 25 MB; Gemini's current inline payload limit is 100 MB.
+            const directGeminiImageTypes = ["image/jpeg", "image/png", "image/webp"];
+            const canSendOriginal =
+                directGeminiImageTypes.includes((file.type || "").toLowerCase());
+            if (angle === 0 && !enhanceText && canSendOriginal) {
+                preparedInvoiceImages.add(file);
                 return file;
             }
 
@@ -574,22 +573,10 @@
                     throw new Error("The invoice image has invalid dimensions.");
                 }
 
-                // Avoid an expensive canvas draw + JPEG encode when the original
-                // image is already within upload limits and no edits were selected.
+                // Bound canvas size only when an explicit Rotate/Enhance edit
+                // requires browser-side image processing.
                 const maxDimension = 3000;
                 const sourceMaxDimension = Math.max(image.naturalWidth, image.naturalHeight);
-                if (
-                    angle === 0 &&
-                    !enhanceText &&
-                    sourceMaxDimension <= maxDimension &&
-                    file.size <= 8 * 1024 * 1024
-                ) {
-                    preparedInvoiceImages.add(file);
-                    return file;
-                }
-
-                // Keep a large enough image for small batch/expiry text, while
-                // avoiding unnecessarily huge phone-camera uploads to Gemini.
                 const scale = Math.min(1, maxDimension / sourceMaxDimension);
                 const sourceWidth = Math.max(1, Math.round(image.naturalWidth * scale));
                 const sourceHeight = Math.max(1, Math.round(image.naturalHeight * scale));
@@ -677,8 +664,8 @@
             document.body.classList.add("invoice-scanner-open");
             if (scannerTitle) scannerTitle.textContent = "Preparing invoice";
             updateOcrStatus(
-                "Checking invoice image...",
-                "Already-optimised camera photos skip extra processing. Larger images are resized only when needed.",
+                "Sending invoice image...",
+                "No extra image conversion is needed. Sending the original image for AI analysis.",
                 10
             );
 
@@ -830,9 +817,20 @@
 
                     let analysisFile = validFiles[index];
                     if (analysisFile.type.startsWith("image/")) {
+                        const hasImageEdits = rotation !== 0 || enhanceText;
+                        const canSendOriginal =
+                            ["image/jpeg", "image/png", "image/webp"].includes(
+                                (analysisFile.type || "").toLowerCase()
+                            );
                         updateOcrStatus(
-                            "Optimising invoice image...",
-                            "Resizing oversized camera images and compressing the upload while preserving readable invoice text.",
+                            hasImageEdits
+                                ? "Applying image edits..."
+                                : (canSendOriginal ? "Sending original image..." : "Preparing image format..."),
+                            hasImageEdits
+                                ? "Applying the rotation or text enhancement you selected."
+                                : (canSendOriginal
+                                    ? "Skipping unnecessary image conversion and sending the original file."
+                                    : "Converting this image to JPEG for Gemini compatibility."),
                             Math.round((index / validFiles.length) * 90) + 10
                         );
                         analysisFile = await prepareImageForAnalysis(analysisFile);
