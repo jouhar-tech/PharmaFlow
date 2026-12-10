@@ -48,8 +48,11 @@
 
         let pendingFile = null;
         let pendingSourceType = "upload";
-        // Prevent the single-file preview path from compressing an image twice.
+        // Prevent already-prepared files from being encoded more than once.
         const preparedInvoiceImages = new WeakSet();
+        // Camera capture already creates a high-quality JPEG. Reuse it only when
+        // the user has not requested additional rotation or text enhancement.
+        const cameraCaptureImages = new WeakSet();
         let previewUrl = null;
         let rotation = 0;
         let enhanceText = false;
@@ -241,7 +244,7 @@
             // same limits used by invoice preparation.
             const cameraMaxDimension = Math.max(cameraCanvas.width, cameraCanvas.height);
             if (cameraMaxDimension <= 3000 && blob.size <= 8 * 1024 * 1024) {
-                preparedInvoiceImages.add(cameraFile);
+                cameraCaptureImages.add(cameraFile);
             }
 
             cameraFiles.push(cameraFile);
@@ -547,6 +550,10 @@
             }
 
             const angle = ((rotation % 360) + 360) % 360;
+            if (cameraCaptureImages.has(file) && angle === 0 && !enhanceText) {
+                return file;
+            }
+
             const preparationStartedAt = performance.now();
             const objectUrl = URL.createObjectURL(file);
 
