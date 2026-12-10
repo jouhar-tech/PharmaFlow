@@ -542,10 +542,13 @@
 
             const angle = ((rotation % 360) + 360) % 360;
 
-            // Normal invoice images are sent as-is. Client and server both enforce
-            // a 25 MB file limit; Gemini's current inline payload limit is 100 MB.
-            // Do not decode, inspect dimensions, draw to canvas or re-encode by default.
-            if (angle === 0 && !enhanceText) {
+            // Supported image types can go straight to Gemini without decoding,
+            // dimension checks, canvas drawing or JPEG re-encoding. Client/server
+            // enforce 25 MB; Gemini's current inline payload limit is 100 MB.
+            const directGeminiImageTypes = ["image/jpeg", "image/png", "image/webp"];
+            const canSendOriginal =
+                directGeminiImageTypes.includes((file.type || "").toLowerCase());
+            if (angle === 0 && !enhanceText && canSendOriginal) {
                 preparedInvoiceImages.add(file);
                 return file;
             }
@@ -815,11 +818,19 @@
                     let analysisFile = validFiles[index];
                     if (analysisFile.type.startsWith("image/")) {
                         const hasImageEdits = rotation !== 0 || enhanceText;
+                        const canSendOriginal =
+                            ["image/jpeg", "image/png", "image/webp"].includes(
+                                (analysisFile.type || "").toLowerCase()
+                            );
                         updateOcrStatus(
-                            hasImageEdits ? "Applying image edits..." : "Sending original image...",
+                            hasImageEdits
+                                ? "Applying image edits..."
+                                : (canSendOriginal ? "Sending original image..." : "Preparing image format..."),
                             hasImageEdits
                                 ? "Applying the rotation or text enhancement you selected."
-                                : "Skipping unnecessary image conversion and sending the original file.",
+                                : (canSendOriginal
+                                    ? "Skipping unnecessary image conversion and sending the original file."
+                                    : "Converting this image to JPEG for Gemini compatibility."),
                             Math.round((index / validFiles.length) * 90) + 10
                         );
                         analysisFile = await prepareImageForAnalysis(analysisFile);
