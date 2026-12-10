@@ -574,10 +574,22 @@
                     throw new Error("The invoice image has invalid dimensions.");
                 }
 
-                // Keep a large enough image for small batch/expiry text, while
-                // avoiding unnecessarily huge phone-camera uploads to Gemini.
+                // Avoid an expensive canvas draw + JPEG encode when the original
+                // image is already within upload limits and no edits were selected.
                 const maxDimension = 3000;
                 const sourceMaxDimension = Math.max(image.naturalWidth, image.naturalHeight);
+                if (
+                    angle === 0 &&
+                    !enhanceText &&
+                    sourceMaxDimension <= maxDimension &&
+                    file.size <= 8 * 1024 * 1024
+                ) {
+                    preparedInvoiceImages.add(file);
+                    return file;
+                }
+
+                // Keep a large enough image for small batch/expiry text, while
+                // avoiding unnecessarily huge phone-camera uploads to Gemini.
                 const scale = Math.min(1, maxDimension / sourceMaxDimension);
                 const sourceWidth = Math.max(1, Math.round(image.naturalWidth * scale));
                 const sourceHeight = Math.max(1, Math.round(image.naturalHeight * scale));
