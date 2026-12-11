@@ -45,15 +45,21 @@ public sealed class ProfileController : Controller
                 (item.Id == owner.Id || item.OwnerProfileId == owner.Id),
                 cancellationToken);
 
+        var staff = IsStaff()
+            ? await GetCurrentStaffAsync(profile.Id, cancellationToken)
+            : null;
+        if (IsStaff() && staff is null)
+            return RedirectToAction("Login", "Account");
+
         var model = new ProfileViewModel
         {
-            // Shop-specific details come from the active branch; account identity
-            // and profile photo remain shared by the owner.
+            // Shop details are branch-specific. Owners share account identity
+            // across shops; staff see their own staff-account details.
             BusinessName = profile.BusinessName ?? string.Empty,
-            Username = owner.Username,
-            PhoneNumber = owner.PhoneNumber,
-            Email = owner.Email ?? string.Empty,
-            ProfilePhotoUrl = owner.ProfilePhotoUrl
+            Username = staff?.FullName ?? owner.Username,
+            PhoneNumber = staff?.PhoneNumber ?? owner.PhoneNumber,
+            Email = staff?.Email ?? owner.Email ?? string.Empty,
+            ProfilePhotoUrl = staff?.ProfilePhotoUrl ?? owner.ProfilePhotoUrl
         };
 
         PopulateSubscriptionCard(model, profile);
@@ -71,12 +77,18 @@ public sealed class ProfileController : Controller
         if (owner is null)
             return RedirectToAction("Login", "Account");
 
+        var staff = IsStaff()
+            ? await GetCurrentStaffAsync(profile.Id, cancellationToken)
+            : null;
+        if (IsStaff() && staff is null)
+            return RedirectToAction("Login", "Account");
+
         return View(new ProfileViewModel
         {
             BusinessName = profile.BusinessName ?? string.Empty,
-            Username = owner.Username,
-            PhoneNumber = owner.PhoneNumber,
-            Email = owner.Email ?? string.Empty,
+            Username = staff?.FullName ?? owner.Username,
+            PhoneNumber = staff?.PhoneNumber ?? owner.PhoneNumber,
+            Email = staff?.Email ?? owner.Email ?? string.Empty,
             UpiQrCodeUrl = profile.UpiQrCodeUrl
         });
     }
@@ -929,6 +941,22 @@ public sealed class ProfileController : Controller
                 owner.Id == ownerProfileId &&
                 owner.UserId == activeShop.UserId &&
                 owner.OwnerProfileId == null,
+                cancellationToken);
+    }
+
+    private async Task<Models.Staff?> GetCurrentStaffAsync(
+        long profileId,
+        CancellationToken cancellationToken)
+    {
+        if (!long.TryParse(HttpContext.Session.GetString("StaffId"), out var staffId))
+            return null;
+
+        return await _dbContext.Staff
+            .AsNoTracking()
+            .SingleOrDefaultAsync(staff =>
+                staff.StaffId == staffId &&
+                staff.ProfileId == profileId &&
+                staff.IsActive,
                 cancellationToken);
     }
 }
