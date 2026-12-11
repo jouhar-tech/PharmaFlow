@@ -45,6 +45,20 @@ public sealed class BranchesController : Controller
         return View(BuildViewModel(currentBranch, branches));
     }
 
+    [HttpGet]
+    public async Task<IActionResult> Add(CancellationToken cancellationToken)
+    {
+        if (!IsOwner())
+            return Forbid();
+
+        var context = await GetOwnerAndCurrentBranchAsync(cancellationToken);
+        if (context is null)
+            return RedirectToAction("Login", "Account");
+
+        var (_, currentBranch) = context.Value;
+        return View(BuildAddViewModel(currentBranch, new CreateShopBranchViewModel()));
+    }
+
     [HttpPost]
     [ValidateAntiForgeryToken]
     public async Task<IActionResult> Create(
@@ -67,7 +81,7 @@ public sealed class BranchesController : Controller
         {
             if (businessName.Length < 2 || businessName.Length > 120)
                 ModelState.AddModelError(nameof(model.BusinessName), "Shop name must be between 2 and 120 characters after trimming.");
-            return View("Index", await BuildViewModelAsync(owner, currentBranch, model, cancellationToken));
+            return View("Add", BuildAddViewModel(currentBranch, model));
         }
 
         var duplicateName = await _dbContext.Profiles
@@ -84,7 +98,7 @@ public sealed class BranchesController : Controller
             ModelState.AddModelError(
                 nameof(model.BusinessName),
                 "A shop with this name already exists in your account.");
-            return View("Index", await BuildViewModelAsync(owner, currentBranch, model, cancellationToken));
+            return View("Add", BuildAddViewModel(currentBranch, model));
         }
 
         var now = DateTime.UtcNow;
@@ -127,7 +141,7 @@ public sealed class BranchesController : Controller
             ModelState.AddModelError(
                 string.Empty,
                 "The new shop could not be created. No existing shop data was changed. Please try again.");
-            return View("Index", await BuildViewModelAsync(owner, currentBranch, model, cancellationToken));
+            return View("Add", BuildAddViewModel(currentBranch, model));
         }
 
         // Open the new shop immediately. Its ProfileId is also the tenant boundary
@@ -226,26 +240,15 @@ public sealed class BranchesController : Controller
         return (owner, currentBranch);
     }
 
-    private async Task<ShopBranchesViewModel> BuildViewModelAsync(
-        Profile owner,
+    private static ShopBranchesViewModel BuildAddViewModel(
         Profile currentBranch,
-        CreateShopBranchViewModel? newBranch,
-        CancellationToken cancellationToken)
-    {
-        var branches = await _dbContext.Profiles
-            .AsNoTracking()
-            .Where(profile =>
-                profile.UserId == owner.UserId &&
-                (profile.Id == owner.Id || profile.OwnerProfileId == owner.Id))
-            .OrderBy(profile => profile.Id != owner.Id)
-            .ThenBy(profile => profile.CreatedAt)
-            .ToListAsync(cancellationToken);
-
-        var model = BuildViewModel(currentBranch, branches);
-        if (newBranch is not null)
-            model.NewBranch = newBranch;
-        return model;
-    }
+        CreateShopBranchViewModel newBranch) =>
+        new()
+        {
+            CurrentProfileId = currentBranch.Id,
+            CurrentBusinessName = currentBranch.BusinessName ?? "Shop not named",
+            NewBranch = newBranch
+        };
 
     private static ShopBranchesViewModel BuildViewModel(
         Profile currentBranch,

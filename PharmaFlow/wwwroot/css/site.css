@@ -19848,3 +19848,11 @@ body.theme-dark.more-page .more-mobile-subscription-panel {
   border-color: rgba(167,243,208,.14);
   background: rgba(2, 20, 25, .22);
 }
+
+/* Phone layouts use the bottom navigation; keep the global top bar
+   (hamburger, page title and profile avatar) hidden consistently. */
+@media (max-width: 767.98px) {
+  .app-topbar {
+    display: none !important;
+  }
+}
