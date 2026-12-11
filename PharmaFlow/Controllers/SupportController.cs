@@ -25,7 +25,11 @@ public sealed class SupportController : Controller
         if (profile is null)
             return RedirectToAction("Login", "Account");
 
-        var message = BuildSupportMessage(profile);
+        var owner = await GetOwnerProfileAsync(profile, cancellationToken);
+        if (owner is null)
+            return RedirectToAction("Login", "Account");
+
+        var message = BuildSupportMessage(profile, owner);
         var url = $"https://wa.me/{WhatsAppNumber}?text={Uri.EscapeDataString(message)}";
 
         return Redirect(url);
@@ -38,9 +42,13 @@ public sealed class SupportController : Controller
         if (profile is null)
             return RedirectToAction("Login", "Account");
 
+        var owner = await GetOwnerProfileAsync(profile, cancellationToken);
+        if (owner is null)
+            return RedirectToAction("Login", "Account");
+
         var ticketLabel = $"PF-{profile.Id:D6}";
-        var subject = $"PharmaFlow Customer Support - {ticketLabel}";
-        var body = BuildSupportMessage(profile);
+        var subject = $"PharmaHex Support - {profile.BusinessName} - {ticketLabel}";
+        var body = BuildSupportMessage(profile, owner);
 
         var url = $"mailto:{SupportEmail}?subject={Uri.EscapeDataString(subject)}&body={Uri.EscapeDataString(body)}";
         return Redirect(url);
@@ -57,41 +65,63 @@ public sealed class SupportController : Controller
             .SingleOrDefaultAsync(p => p.Id == id, cancellationToken);
     }
 
-    private static string BuildSupportMessage(Models.Profile profile)
+    private async Task<Models.Profile?> GetOwnerProfileAsync(
+        Models.Profile activeShop,
+        CancellationToken cancellationToken)
     {
-        var name = string.IsNullOrWhiteSpace(profile.FullName)
-            ? profile.Username
-            : profile.FullName.Trim();
+        var ownerProfileId = activeShop.OwnerProfileId ?? activeShop.Id;
+        return await _dbContext.Profiles
+            .AsNoTracking()
+            .SingleOrDefaultAsync(owner =>
+                owner.Id == ownerProfileId &&
+                owner.UserId == activeShop.UserId &&
+                owner.OwnerProfileId == null,
+                cancellationToken);
+    }
 
-        var shopName = string.IsNullOrWhiteSpace(profile.BusinessName)
+    private static string BuildSupportMessage(
+        Models.Profile shop,
+        Models.Profile owner)
+    {
+        var name = !string.IsNullOrWhiteSpace(owner.FullName)
+            ? owner.FullName.Trim()
+            : owner.Username;
+
+        var shopName = string.IsNullOrWhiteSpace(shop.BusinessName)
             ? "Not provided"
-            : profile.BusinessName.Trim();
+            : shop.BusinessName.Trim();
 
-        var plan = string.Equals(profile.SubscriptionPlan, "unlimited", StringComparison.OrdinalIgnoreCase)
-            && (!profile.SubscriptionEndsAt.HasValue || profile.SubscriptionEndsAt.Value > DateTime.UtcNow)
+        var plan = string.Equals(shop.SubscriptionPlan, "unlimited", StringComparison.OrdinalIgnoreCase)
+            && (!shop.SubscriptionEndsAt.HasValue || shop.SubscriptionEndsAt.Value > DateTime.UtcNow)
             ? "Unlimited User"
-            : "Free User";
+            : "Free / Trial User";
 
-        var phoneNumber = string.IsNullOrWhiteSpace(profile.PhoneNumber)
+        var ownerPhone = string.IsNullOrWhiteSpace(owner.PhoneNumber)
             ? "Not provided"
-            : profile.PhoneNumber.Trim();
+            : owner.PhoneNumber.Trim();
+
+        var shopPhone = string.IsNullOrWhiteSpace(shop.PhoneNumber)
+            ? "Not provided"
+            : shop.PhoneNumber.Trim();
 
         var lines = new List<string>
         {
-            "Hi PharmaFlow Customer Support,",
+            "Hi PharmaHex Customer Support,",
             string.Empty,
-            "I need assistance with PharmaFlow.",
+            "I need assistance with PharmaHex.",
             string.Empty,
-            $"Profile ID: {profile.Id}",
-            $"Name: {name}",
-            $"Phone Number: {phoneNumber}",
-            $"Shop Name: {shopName}"
+            $"Shop Profile ID: {shop.Id}",
+            $"Shop Name: {shopName}",
+            $"Shop Contact: {shopPhone}",
+            $"Owner Profile ID: {owner.Id}",
+            $"Owner Name: {name}",
+            $"Owner Registered Phone: {ownerPhone}"
         };
 
-        if (!string.IsNullOrWhiteSpace(profile.Address))
-            lines.Add($"Address: {profile.Address.Trim()}");
+        if (!string.IsNullOrWhiteSpace(shop.Address))
+            lines.Add($"Shop Address: {shop.Address.Trim()}");
 
-        lines.Add($"Plan: {plan}");
+        lines.Add($"Shop Subscription: {plan}");
         lines.Add(string.Empty);
         lines.Add("Issue / Request:");
 

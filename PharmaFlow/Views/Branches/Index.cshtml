@@ -1,0 +1,141 @@
+@model PharmaFlow.Models.ViewModels.ShopBranchesViewModel
+@{
+    ViewData["Title"] = "Manage Shops";
+}
+
+<style>
+    .branch-page{max-width:920px;margin:0 auto;padding:1.2rem 0 6rem;color:#172033}
+    .branch-header{display:flex;align-items:center;gap:1rem;margin-bottom:1rem}
+    .branch-back{width:40px;height:40px;display:grid;place-items:center;border:1px solid #e2e8f0;border-radius:13px;background:#fff;color:#334155;text-decoration:none;font-size:1.45rem}
+    .branch-header h1{font-size:1.55rem;font-weight:800;letter-spacing:-.03em;margin:0}
+    .branch-header p{margin:.2rem 0 0;color:#64748b;font-size:.85rem}
+    .branch-note{padding:1rem 1.05rem;border:1px solid #bfdbfe;border-radius:14px;background:#eff6ff;color:#1e3a8a;font-size:.84rem;line-height:1.5;margin-bottom:1rem}
+    .branch-card{background:#fff;border:1px solid #e2e8f0;border-radius:16px;padding:1.1rem;margin-bottom:1rem;box-shadow:0 5px 18px rgba(15,23,42,.04)}
+    .branch-section-title{font-size:1rem;font-weight:800;margin:0 0 .85rem;color:#172033}
+    .branch-grid{display:grid;grid-template-columns:1fr 1fr;gap:.8rem}
+    .branch-field label{display:block;font-size:.78rem;font-weight:700;color:#334155;margin-bottom:.35rem}
+    .branch-field input,.branch-field textarea{width:100%;border:1px solid #cbd5e1;border-radius:10px;padding:.72rem .8rem;font:inherit;font-size:.9rem;background:#fff;color:#172033}
+    .branch-field textarea{min-height:78px;resize:vertical}
+    .branch-field-wide{grid-column:1/-1}
+    .branch-submit{width:100%;margin-top:.9rem;min-height:46px;border:0;border-radius:11px;background:#0f766e;color:#fff;font-weight:800}
+    .branch-alert{padding:.75rem .9rem;border-radius:11px;margin-bottom:.8rem;font-size:.84rem}
+    .branch-alert-success{background:#ecfdf5;color:#065f46;border:1px solid #a7f3d0}
+    .branch-alert-error{background:#fef2f2;color:#991b1b;border:1px solid #fecaca}
+    .branch-list{display:grid;gap:.75rem}
+    .branch-item{border:1px solid #e2e8f0;border-radius:13px;padding:.9rem;display:flex;align-items:center;justify-content:space-between;gap:1rem}
+    .branch-item-current{border-color:#0f766e;background:#f0fdfa}
+    .branch-item-main{min-width:0}
+    .branch-item-name{font-weight:800;color:#172033;font-size:.95rem;overflow-wrap:anywhere}
+    .branch-item-meta{color:#64748b;font-size:.76rem;margin-top:.25rem;line-height:1.45}
+    .branch-pill{display:inline-flex;align-items:center;border-radius:999px;padding:.22rem .5rem;font-size:.66rem;font-weight:800;background:#f1f5f9;color:#475569;margin-left:.35rem}
+    .branch-pill-current{background:#ccfbf1;color:#0f766e}
+    .branch-pill-paid{background:#dcfce7;color:#166534}
+    .branch-switch{flex:0 0 auto;border:1px solid #0f766e;border-radius:9px;background:#fff;color:#0f766e;padding:.55rem .75rem;font-size:.76rem;font-weight:800}
+    .branch-switch:disabled{opacity:.6}
+    @@media(max-width:640px){.branch-grid{grid-template-columns:1fr}.branch-item{align-items:flex-start;flex-direction:column}.branch-switch{width:100%}.branch-page{padding-top:.6rem}}
+</style>
+
+<div class="branch-page">
+    <header class="branch-header">
+        <a asp-controller="Profile" asp-action="Index" class="branch-back" aria-label="Back to More">‹</a>
+        <div>
+            <h1>Manage shops</h1>
+            <p>Add another shop or switch between your branches.</p>
+        </div>
+    </header>
+
+    <div class="branch-note">
+        Each shop is treated as a separate workspace. Stock, batches, bills, customers, staff, reports and invoice scans stay separate. Every shop has its own 30-day free trial and subscription.
+    </div>
+
+    @if (TempData["BranchMessage"] is string successMessage)
+    {
+        <div class="branch-alert branch-alert-success" role="status">@successMessage</div>
+    }
+    @if (TempData["BranchError"] is string errorMessage)
+    {
+        <div class="branch-alert branch-alert-error" role="alert">@errorMessage</div>
+    }
+    <div asp-validation-summary="ModelOnly" class="branch-alert branch-alert-error" role="alert"></div>
+
+    <section class="branch-card">
+        <h2 class="branch-section-title">Add another shop</h2>
+        <form asp-controller="Branches" asp-action="Create" method="post" data-online-required="true">
+            @Html.AntiForgeryToken()
+            <div class="branch-grid">
+                <div class="branch-field branch-field-wide">
+                    <label for="BusinessName">Shop name</label>
+                    <input id="BusinessName" name="BusinessName" value="@Model.NewBranch.BusinessName" maxlength="120" required placeholder="Enter the new shop name" autocomplete="organization" />
+                    <span class="text-danger small">@Html.ValidationMessage("BusinessName")</span>
+                </div>
+                <div class="branch-field">
+                    <label for="PhoneNumber">Shop contact number (optional)</label>
+                    <input id="PhoneNumber" name="PhoneNumber" value="@Model.NewBranch.PhoneNumber" maxlength="20" type="tel" placeholder="Optional shop contact number" />
+                    <span class="text-danger small">@Html.ValidationMessage("PhoneNumber")</span>
+                </div>
+                <div class="branch-field">
+                    <label for="Address">Shop address (optional)</label>
+                    <textarea id="Address" name="Address" maxlength="500" placeholder="Optional shop address">@Model.NewBranch.Address</textarea>
+                    <span class="text-danger small">@Html.ValidationMessage("Address")</span>
+                </div>
+            </div>
+            <button type="submit" class="branch-submit">Add shop and open it</button>
+        </form>
+    </section>
+
+    <section class="branch-card">
+        <h2 class="branch-section-title">Your shops (@Model.Branches.Count)</h2>
+        <div class="branch-list">
+            @foreach (var shop in Model.Branches)
+            {
+                <article class="branch-item @(shop.IsCurrent ? "branch-item-current" : "")">
+                    <div class="branch-item-main">
+                        <div class="branch-item-name">
+                            @shop.BusinessName
+                            @if (shop.IsCurrent)
+                            {
+                                <span class="branch-pill branch-pill-current">CURRENT SHOP</span>
+                            }
+                            @if (shop.IsPremiumActive)
+                            {
+                                <span class="branch-pill branch-pill-paid">PREMIUM</span>
+                            }
+                        </div>
+                        <div class="branch-item-meta">
+                            Shop ID: @shop.ProfileId
+                            @if (!string.IsNullOrWhiteSpace(shop.Address))
+                            {
+                                <span> · @shop.Address</span>
+                            }
+                            <br />
+                            @if (shop.IsPremiumActive)
+                            {
+                                <span>Subscription active@(shop.SubscriptionEndsAt.HasValue ? $" until {shop.SubscriptionEndsAt.Value.ToString("dd MMM yyyy")}" : " · no expiry").</span>
+                            }
+                            else if (shop.TrialDaysRemaining > 0)
+                            {
+                                <span>Free trial: @shop.TrialDaysRemaining days left · ends @shop.TrialEndsAt.ToString("dd MMM yyyy").</span>
+                            }
+                            else
+                            {
+                                <span>Free trial ended · choose a plan for this shop.</span>
+                            }
+                        </div>
+                    </div>
+                    @if (!shop.IsCurrent)
+                    {
+                        <form asp-controller="Branches" asp-action="Switch" method="post" data-online-required="true">
+                            @Html.AntiForgeryToken()
+                            <input type="hidden" name="branchProfileId" value="@shop.ProfileId" />
+                            <button type="submit" class="branch-switch">Switch to this shop</button>
+                        </form>
+                    }
+                </article>
+            }
+        </div>
+    </section>
+</div>
+
+@section Scripts {
+    <partial name="_ValidationScriptsPartial" />
+}

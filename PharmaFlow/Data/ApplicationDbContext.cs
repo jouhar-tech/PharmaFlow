@@ -207,7 +207,9 @@ public class ApplicationDbContext : DbContext, IDataProtectionKeyContext
             entity.HasKey(p => p.Id);
             entity.Property(p => p.Id).HasColumnName("id");
             entity.Property(p => p.UserId).HasColumnName("user_id");
+            entity.Property(p => p.OwnerProfileId).HasColumnName("owner_profile_id");
             entity.Property(p => p.Username).HasColumnName("username");
+            entity.HasIndex(p => p.OwnerProfileId);
             entity.Property(p => p.Email).HasColumnName("email");
             entity.Property(p => p.BusinessName).HasColumnName("business_name");
             entity.Property(p => p.PhoneNumber).HasColumnName("phone_number");
