@@ -12,6 +12,11 @@ public sealed class Profile
     [Column("user_id")]
     public Guid UserId { get; set; }
 
+    // NULL for the owner's primary shop; secondary shop profiles point to that
+    // primary profile. All existing business tables remain scoped by Profile.Id.
+    [Column("owner_profile_id")]
+    public long? OwnerProfileId { get; set; }
+
     [Required]
     [Column("username")]
     public string Username { get; set; } = string.Empty;
