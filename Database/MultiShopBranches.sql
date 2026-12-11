@@ -98,7 +98,7 @@ CREATE UNIQUE INDEX IF NOT EXISTS ux_profiles_owner_shop_name
       AND BTRIM(business_name) <> '';
 
 -- A secondary profile can never own itself.
-DO $
+DO $mshop$
 BEGIN
     IF NOT EXISTS (
         SELECT 1
@@ -110,6 +110,6 @@ BEGIN
             ADD CONSTRAINT ck_profiles_owner_not_self
             CHECK (owner_profile_id IS NULL OR owner_profile_id <> id);
     END IF;
-END $;
+END $mshop$;
 
 COMMIT;
