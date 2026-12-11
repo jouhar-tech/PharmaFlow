@@ -179,8 +179,9 @@ public sealed class BranchesController : Controller
 
         var now = DateTime.UtcNow;
         await _dbContext.Profiles
-            .Where(profile => profile.Id == target.Id && profile.ActiveStatus == 1)
+            .Where(profile => profile.Id == target.Id)
             .ExecuteUpdateAsync(setters => setters
+                .SetProperty(profile => profile.ActiveStatus, (short)1)
                 .SetProperty(profile => profile.LastLoginAt, now)
                 .SetProperty(profile => profile.NotificationCycleStartAt,
                     profile => profile.NotificationCycleStartAt ?? now),
@@ -193,7 +194,6 @@ public sealed class BranchesController : Controller
     private async Task<(Profile Owner, Profile CurrentBranch)?> GetOwnerAndCurrentBranchAsync(
         CancellationToken cancellationToken)
     {
-        var role = HttpContext.Session.GetString("UserRole");
         var userIdText = HttpContext.Session.GetString("SupabaseUserId");
         var profileIdText = HttpContext.Session.GetString("ProfileId");
 
