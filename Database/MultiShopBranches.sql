@@ -82,3 +82,30 @@ CREATE INDEX IF NOT EXISTS ix_profiles_owner_profile_id
 -- Keep root login lookup efficient after profiles can share user_id.
 CREATE INDEX IF NOT EXISTS ix_profiles_user_id_owner_profile_id
     ON public.profiles(user_id, owner_profile_id);
+
+-- Prevent an owner from accidentally creating two shops with the same name,
+-- regardless of case/leading/trailing spaces. The root shop and its child shops
+-- share the same coalesced owner key.
+CREATE UNIQUE INDEX IF NOT EXISTS ux_profiles_owner_shop_name
+    ON public.profiles(
+        user_id,
+        COALESCE(owner_profile_id, id),
+        LOWER(BTRIM(business_name))
+    )
+    WHERE business_name IS NOT NULL
+      AND BTRIM(business_name) <> '';
+
+-- A secondary profile can never own itself.
+DO $
+BEGIN
+    IF NOT EXISTS (
+        SELECT 1
+        FROM pg_constraint
+        WHERE conname = 'ck_profiles_owner_not_self'
+          AND conrelid = 'public.profiles'::regclass
+    ) THEN
+        ALTER TABLE public.profiles
+            ADD CONSTRAINT ck_profiles_owner_not_self
+            CHECK (owner_profile_id IS NULL OR owner_profile_id <> id);
+    END IF;
+END $;
