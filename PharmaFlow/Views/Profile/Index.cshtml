@@ -178,17 +178,17 @@
                 <a asp-controller="Branches" asp-action="Index" class="more-mobile-row">
                     <span class="more-mobile-row-icon"><svg class="pharma-feature-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 21h18M5 21V7l7-4 7 4v14M9 21v-6h6v6M8 9h.01M12 9h.01M16 9h.01"/></svg></span>
                     <span class="more-mobile-row-label">
-                        **Add Shop**
+                        <strong>Add Shop</strong>
                         <small>Add another branch with its own inventory and subscription</small>
                     </span>
                     <span class="more-mobile-chevron">›</span>
                 </a>
-                @if ((ViewBag.BranchCount as int? ?? 1) > 1)
+                @if ((ViewBag.BranchCount != null && Convert.ToInt32(ViewBag.BranchCount) > 1))
                 {
                     <a asp-controller="Branches" asp-action="Index" class="more-mobile-row">
                         <span class="more-mobile-row-icon"><svg class="pharma-feature-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7 7h13l-3-3M20 7l-3 3M17 17H4l3 3M4 17l3-3"/></svg></span>
                         <span class="more-mobile-row-label">
-                            **Switch Branch**
+                            <strong>Switch Branch</strong>
                             <small>Change the shop you are currently managing</small>
                         </span>
                         <span class="more-mobile-chevron">›</span>
