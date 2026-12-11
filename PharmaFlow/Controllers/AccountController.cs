@@ -108,12 +108,15 @@ public class AccountController : Controller
 
         var normalizedUsername = identifier.ToLowerInvariant();
 
+        // A login identity belongs to the primary profile only. Secondary shop
+        // profiles share the same Supabase user_id but are not separate logins.
         var ownerProfile = await _dbContext.Profiles
             .AsNoTracking()
             .SingleOrDefaultAsync(p =>
-                p.Username.ToLower() == normalizedUsername ||
-                (!string.IsNullOrWhiteSpace(p.Email) && p.Email == identifier.ToLowerInvariant()) ||
-                (!string.IsNullOrWhiteSpace(p.PhoneNumber) && normalizedPhone != null && p.PhoneNumber == normalizedPhone),
+                p.OwnerProfileId == null &&
+                (p.Username.ToLower() == normalizedUsername ||
+                 (!string.IsNullOrWhiteSpace(p.Email) && p.Email == identifier.ToLowerInvariant()) ||
+                 (!string.IsNullOrWhiteSpace(p.PhoneNumber) && normalizedPhone != null && p.PhoneNumber == normalizedPhone)),
                 cancellationToken);
 
         SupabaseAuthResult? result = null;
@@ -134,7 +137,9 @@ public class AccountController : Controller
             {
                 var profileByAuthId = await _dbContext.Profiles
                     .AsNoTracking()
-                    .SingleOrDefaultAsync(p => p.UserId == emailLoginUserId, cancellationToken);
+                    .SingleOrDefaultAsync(
+                        p => p.UserId == emailLoginUserId && p.OwnerProfileId == null,
+                        cancellationToken);
 
                 if (profileByAuthId is not null)
                 {
@@ -351,7 +356,9 @@ public class AccountController : Controller
         }
 
         var profile = await _dbContext.Profiles
-            .SingleOrDefaultAsync(p => p.UserId == authUserId, cancellationToken);
+            .SingleOrDefaultAsync(
+                p => p.UserId == authUserId && p.OwnerProfileId == null,
+                cancellationToken);
 
         if (profile is null)
         {
@@ -439,7 +446,7 @@ public class AccountController : Controller
         }
 
         var profile = await _dbContext.Profiles.SingleOrDefaultAsync(
-            p => p.UserId == userId,
+            p => p.UserId == userId && p.OwnerProfileId == null,
             cancellationToken);
 
         if (profile is null)
@@ -545,7 +552,9 @@ public class AccountController : Controller
             return RedirectToAction(nameof(Login));
         }
 
-        var profile = await _dbContext.Profiles.SingleOrDefaultAsync(p => p.UserId == userId, cancellationToken);
+        var profile = await _dbContext.Profiles.SingleOrDefaultAsync(
+            p => p.UserId == userId && p.OwnerProfileId == null,
+            cancellationToken);
 
         if (profile is null)
         {
@@ -584,6 +593,7 @@ public class AccountController : Controller
         HttpContext.Session.SetString("SupabaseAccessToken", result.AccessToken!);
         HttpContext.Session.SetString("SupabaseUserId", result.UserId!);
         HttpContext.Session.SetString("ProfileId", profile.Id.ToString());
+        HttpContext.Session.SetString("OwnerProfileId", (profile.OwnerProfileId ?? profile.Id).ToString());
         HttpContext.Session.SetString("StaffId", staff.StaffId.ToString());
         HttpContext.Session.SetString("UserRole", "Staff");
         HttpContext.Session.SetString("Username", staff.FullName);
@@ -624,6 +634,7 @@ public class AccountController : Controller
         HttpContext.Session.SetString("SupabaseAccessToken", result.AccessToken!);
         HttpContext.Session.SetString("SupabaseUserId", result.UserId!);
         HttpContext.Session.SetString("ProfileId", profileId.ToString());
+        HttpContext.Session.SetString("OwnerProfileId", profileId.ToString());
         HttpContext.Session.SetString("Username", username);
         HttpContext.Session.SetString("UserRole", "Owner");
         HttpContext.Session.Remove("StaffId");
