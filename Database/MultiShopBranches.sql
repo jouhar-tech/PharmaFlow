@@ -1,4 +1,6 @@
 -- PharmaHex multi-shop support
+BEGIN;
+
 -- Apply this SQL to the Supabase database before deploying the matching application code.
 -- Existing profiles remain the primary shop for their owner. New shop profiles point to
 -- that primary profile through owner_profile_id. All existing business tables continue
@@ -47,7 +49,7 @@ BEGIN
             WHERE indrelid = 'public.profiles'::regclass
               AND indisunique
               AND NOT indisprimary
-              AND indnatts = 1
+              AND indnkeyatts = 1
               AND indkey[0] = user_id_attnum
               AND NOT EXISTS (
                   SELECT 1
@@ -109,3 +111,5 @@ BEGIN
             CHECK (owner_profile_id IS NULL OR owner_profile_id <> id);
     END IF;
 END $;
+
+COMMIT;
