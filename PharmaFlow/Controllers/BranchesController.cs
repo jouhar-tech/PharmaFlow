@@ -94,7 +94,7 @@ public sealed class BranchesController : Controller
             Email = null,
             BusinessName = businessName,
             PhoneNumber = phoneNumber,
-            FullName = owner.FullName,
+            FullName = string.IsNullOrWhiteSpace(owner.FullName) ? owner.Username : owner.FullName,
             Address = address,
             ProfilePhotoUrl = null,
             DashboardBackgroundUrl = null,
