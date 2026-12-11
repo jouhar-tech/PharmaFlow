@@ -103,6 +103,13 @@ public class AccountController : Controller
 
             SetStaffAuthenticatedSession(staffResult, staff, profile);
             await MarkStaffActiveAsync(staff.StaffId, cancellationToken);
+            var staffLoginAt = DateTime.UtcNow;
+            await _dbContext.Profiles
+                .Where(p => p.Id == profile.Id)
+                .ExecuteUpdateAsync(setters => setters
+                    .SetProperty(p => p.ActiveStatus, (short)1)
+                    .SetProperty(p => p.LastLoginAt, staffLoginAt),
+                    cancellationToken);
             return RedirectToAction("Index", "Home");
         }
 
