@@ -56,10 +56,10 @@ public sealed class ProfileController : Controller
             // Shop details are branch-specific. Owners share account identity
             // across shops; staff see their own staff-account details.
             BusinessName = profile.BusinessName ?? string.Empty,
-            Username = staff?.FullName ?? owner.Username,
-            PhoneNumber = staff?.PhoneNumber ?? owner.PhoneNumber,
-            Email = staff?.Email ?? owner.Email ?? string.Empty,
-            ProfilePhotoUrl = staff?.ProfilePhotoUrl ?? owner.ProfilePhotoUrl
+            Username = staff is null ? owner.Username : staff.FullName,
+            PhoneNumber = staff is null ? owner.PhoneNumber : staff.PhoneNumber,
+            Email = staff is null ? owner.Email ?? string.Empty : staff.Email ?? string.Empty,
+            ProfilePhotoUrl = staff is null ? owner.ProfilePhotoUrl : staff.ProfilePhotoUrl
         };
 
         PopulateSubscriptionCard(model, profile);
@@ -86,9 +86,9 @@ public sealed class ProfileController : Controller
         return View(new ProfileViewModel
         {
             BusinessName = profile.BusinessName ?? string.Empty,
-            Username = staff?.FullName ?? owner.Username,
-            PhoneNumber = staff?.PhoneNumber ?? owner.PhoneNumber,
-            Email = staff?.Email ?? owner.Email ?? string.Empty,
+            Username = staff is null ? owner.Username : staff.FullName,
+            PhoneNumber = staff is null ? owner.PhoneNumber : staff.PhoneNumber,
+            Email = staff is null ? owner.Email ?? string.Empty : staff.Email ?? string.Empty,
             UpiQrCodeUrl = profile.UpiQrCodeUrl
         });
     }
