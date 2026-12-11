@@ -63,8 +63,12 @@ public sealed class BranchesController : Controller
         var phoneNumber = NormalizePhone(model.PhoneNumber);
         var address = string.IsNullOrWhiteSpace(model.Address) ? null : model.Address.Trim();
 
-        if (!ModelState.IsValid)
+        if (!ModelState.IsValid || businessName.Length < 2 || businessName.Length > 120)
+        {
+            if (businessName.Length < 2 || businessName.Length > 120)
+                ModelState.AddModelError(nameof(model.BusinessName), "Shop name must be between 2 and 120 characters after trimming.");
             return View("Index", await BuildViewModelAsync(owner, currentBranch, model, cancellationToken));
+        }
 
         var duplicateName = await _dbContext.Profiles
             .AsNoTracking()
