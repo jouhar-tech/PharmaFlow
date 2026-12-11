@@ -238,6 +238,29 @@
             <span>Use PharmaHex without usage limits and access all app features included in your subscription.</span>
         </section>
 
+        <div class="unlimited-plan-shop-context" role="note">
+            <strong>Subscription for this shop only</strong>
+            <span>@(ViewBag.ActiveShopName ?? "Your shop") · Shop ID #@ViewBag.ActiveShopProfileId</span>
+            <small>Each shop under your account has its own 30-day free trial and subscription. This plan request applies only to the shop shown here.</small>
+        </div>
+
+        <style>
+            .unlimited-plan-shop-context {
+                display: grid;
+                gap: .22rem;
+                margin: 0 0 1.15rem;
+                padding: .9rem 1rem;
+                border: 1px solid #bae6fd;
+                border-radius: .85rem;
+                background: #f0f9ff;
+                color: #0c4a6e;
+                font-size: .82rem;
+            }
+            .unlimited-plan-shop-context strong { font-weight: 800; }
+            .unlimited-plan-shop-context span { font-weight: 750; }
+            .unlimited-plan-shop-context small { color: #475569; line-height: 1.45; }
+        </style>
+
         <section class="unlimited-plan-grid" aria-label="Unlimited Plan options">
             <article class="unlimited-plan-card">
                 <h2 class="unlimited-plan-name">Monthly</h2>
