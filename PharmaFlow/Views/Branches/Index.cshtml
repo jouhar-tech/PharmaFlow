@@ -64,19 +64,19 @@
             @Html.AntiForgeryToken()
             <div class="branch-grid">
                 <div class="branch-field branch-field-wide">
-                    <label asp-for="NewBranch.BusinessName"></label>
-                    <input asp-for="NewBranch.BusinessName" maxlength="120" placeholder="Enter the new shop name" autocomplete="organization" />
-                    <span asp-validation-for="NewBranch.BusinessName" class="text-danger small"></span>
+                    <label for="BusinessName">Shop name</label>
+                    <input id="BusinessName" name="BusinessName" value="@Model.NewBranch.BusinessName" maxlength="120" required placeholder="Enter the new shop name" autocomplete="organization" />
+                    <span class="text-danger small">@Html.ValidationMessage("BusinessName")</span>
                 </div>
                 <div class="branch-field">
-                    <label asp-for="NewBranch.PhoneNumber"></label>
-                    <input asp-for="NewBranch.PhoneNumber" maxlength="20" type="tel" placeholder="Optional shop contact number" />
-                    <span asp-validation-for="NewBranch.PhoneNumber" class="text-danger small"></span>
+                    <label for="PhoneNumber">Shop contact number (optional)</label>
+                    <input id="PhoneNumber" name="PhoneNumber" value="@Model.NewBranch.PhoneNumber" maxlength="20" type="tel" placeholder="Optional shop contact number" />
+                    <span class="text-danger small">@Html.ValidationMessage("PhoneNumber")</span>
                 </div>
                 <div class="branch-field">
-                    <label asp-for="NewBranch.Address"></label>
-                    <textarea asp-for="NewBranch.Address" maxlength="500" placeholder="Optional shop address"></textarea>
-                    <span asp-validation-for="NewBranch.Address" class="text-danger small"></span>
+                    <label for="Address">Shop address (optional)</label>
+                    <textarea id="Address" name="Address" maxlength="500" placeholder="Optional shop address">@Model.NewBranch.Address</textarea>
+                    <span class="text-danger small">@Html.ValidationMessage("Address")</span>
                 </div>
             </div>
             <button type="submit" class="branch-submit">Add shop and open it</button>
