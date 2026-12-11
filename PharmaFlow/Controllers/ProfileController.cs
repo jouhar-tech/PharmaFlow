@@ -34,13 +34,26 @@ public sealed class ProfileController : Controller
         if (profile is null)
             return RedirectToAction("Login", "Account");
 
+        var owner = await GetOwnerProfileAsync(profile, cancellationToken);
+        if (owner is null)
+            return RedirectToAction("Login", "Account");
+
+        ViewBag.BranchCount = await _dbContext.Profiles
+            .AsNoTracking()
+            .CountAsync(item =>
+                item.UserId == owner.UserId &&
+                (item.Id == owner.Id || item.OwnerProfileId == owner.Id),
+                cancellationToken);
+
         var model = new ProfileViewModel
         {
+            // Shop-specific details come from the active branch; account identity
+            // and profile photo remain shared by the owner.
             BusinessName = profile.BusinessName ?? string.Empty,
-            Username = profile.Username,
-            PhoneNumber = profile.PhoneNumber,
-            Email = profile.Email ?? string.Empty,
-            ProfilePhotoUrl = profile.ProfilePhotoUrl
+            Username = owner.Username,
+            PhoneNumber = owner.PhoneNumber,
+            Email = owner.Email ?? string.Empty,
+            ProfilePhotoUrl = owner.ProfilePhotoUrl
         };
 
         PopulateSubscriptionCard(model, profile);
@@ -54,12 +67,16 @@ public sealed class ProfileController : Controller
         if (profile is null)
             return RedirectToAction("Login", "Account");
 
+        var owner = await GetOwnerProfileAsync(profile, cancellationToken);
+        if (owner is null)
+            return RedirectToAction("Login", "Account");
+
         return View(new ProfileViewModel
         {
             BusinessName = profile.BusinessName ?? string.Empty,
-            Username = profile.Username,
-            PhoneNumber = profile.PhoneNumber,
-            Email = profile.Email ?? string.Empty,
+            Username = owner.Username,
+            PhoneNumber = owner.PhoneNumber,
+            Email = owner.Email ?? string.Empty,
             UpiQrCodeUrl = profile.UpiQrCodeUrl
         });
     }
@@ -151,15 +168,19 @@ public sealed class ProfileController : Controller
         if (profile is null)
             return RedirectToAction("Login", "Account");
 
+        var owner = await GetOwnerProfileAsync(profile, cancellationToken);
+        if (owner is null)
+            return RedirectToAction("Login", "Account");
+
         return View(new ProfileViewModel
         {
             BusinessName = profile.BusinessName ?? string.Empty,
-            Username = profile.Username,
-            FullName = profile.FullName,
-            PhoneNumber = profile.PhoneNumber,
-            Email = profile.Email ?? string.Empty,
+            Username = owner.Username,
+            FullName = owner.FullName,
+            PhoneNumber = owner.PhoneNumber,
+            Email = owner.Email ?? string.Empty,
             Address = profile.Address,
-            ProfilePhotoUrl = profile.ProfilePhotoUrl
+            ProfilePhotoUrl = owner.ProfilePhotoUrl
         });
     }
 
@@ -175,7 +196,11 @@ public sealed class ProfileController : Controller
         if (profile is null)
             return RedirectToAction("Login", "Account");
 
-        var currentPhotoUrl = profile.ProfilePhotoUrl;
+        var owner = await GetOwnerProfileAsync(profile, cancellationToken);
+        if (owner is null)
+            return RedirectToAction("Login", "Account");
+
+        var currentPhotoUrl = owner.ProfilePhotoUrl;
         var requestedEmail = model.Email?.Trim() ?? string.Empty;
         model.Email = requestedEmail;
         model.ProfilePhotoUrl = currentPhotoUrl;
@@ -183,19 +208,20 @@ public sealed class ProfileController : Controller
         if (!ModelState.IsValid)
             return View(model);
 
-        if (!string.Equals(requestedEmail, profile.Email, StringComparison.OrdinalIgnoreCase))
+        if (!string.Equals(requestedEmail, owner.Email, StringComparison.OrdinalIgnoreCase))
         {
             var emailTaken = await _dbContext.Profiles
                 .AsNoTracking()
                 .AnyAsync(
-                    p => p.Id != profile.Id &&
+                    p => p.OwnerProfileId == null &&
+                         p.Id != owner.Id &&
                          p.Email != null &&
                          p.Email.ToLower() == requestedEmail.ToLower(),
                     cancellationToken);
 
             if (emailTaken)
             {
-                ModelState.AddModelError(nameof(model.Email), "This email is already associated with another PharmaFlow account.");
+                ModelState.AddModelError(nameof(model.Email), "This email is already associated with another PharmaHex account.");
                 return View(model);
             }
         }
@@ -203,7 +229,11 @@ public sealed class ProfileController : Controller
         var username = model.Username.Trim();
         var usernameTaken = await _dbContext.Profiles
             .AsNoTracking()
-            .AnyAsync(p => p.Id != profile.Id && p.Username.ToLower() == username.ToLower(), cancellationToken);
+            .AnyAsync(p =>
+                p.OwnerProfileId == null &&
+                p.Id != owner.Id &&
+                p.Username.ToLower() == username.ToLower(),
+                cancellationToken);
 
         if (usernameTaken)
         {
@@ -236,7 +266,7 @@ public sealed class ProfileController : Controller
                 return View(model);
             }
 
-            uploadedPhotoUrl = await UploadProfilePhotoAsync(model.ProfilePhoto, profile.Id, cancellationToken);
+            uploadedPhotoUrl = await UploadProfilePhotoAsync(model.ProfilePhoto, owner.Id, cancellationToken);
             if (uploadedPhotoUrl is null)
             {
                 ModelState.AddModelError(nameof(model.ProfilePhoto), "The profile photo could not be uploaded. Please try again.");
@@ -244,12 +274,14 @@ public sealed class ProfileController : Controller
             }
         }
 
+        // Business name/address are branch-specific. Contact identity and profile
+        // photo are shared at the owner-account level.
         profile.BusinessName = model.BusinessName.Trim();
-        profile.Username = username;
-        profile.FullName = string.IsNullOrWhiteSpace(model.FullName) ? null : model.FullName.Trim();
-        profile.PhoneNumber = string.IsNullOrWhiteSpace(model.PhoneNumber) ? null : model.PhoneNumber.Trim();
         profile.Address = string.IsNullOrWhiteSpace(model.Address) ? null : model.Address.Trim();
-        profile.ProfilePhotoUrl = uploadedPhotoUrl ?? currentPhotoUrl;
+        owner.Username = username;
+        owner.FullName = string.IsNullOrWhiteSpace(model.FullName) ? null : model.FullName.Trim();
+        owner.PhoneNumber = string.IsNullOrWhiteSpace(model.PhoneNumber) ? null : model.PhoneNumber.Trim();
+        owner.ProfilePhotoUrl = uploadedPhotoUrl ?? currentPhotoUrl;
 
         try
         {
@@ -257,38 +289,40 @@ public sealed class ProfileController : Controller
         }
         catch (Exception ex)
         {
-            _logger.LogError(ex, "Failed to update account profile {ProfileId}.", profile.Id);
+            _logger.LogError(ex,
+                "Failed to update owner {OwnerProfileId} and shop {ShopProfileId}.",
+                owner.Id,
+                profile.Id);
             ModelState.AddModelError(string.Empty, "Your profile could not be saved. Please try again.");
             model.Email = requestedEmail;
             model.ProfilePhotoUrl = currentPhotoUrl;
             return View(model);
         }
 
-        if (!string.Equals(requestedEmail, profile.Email, StringComparison.OrdinalIgnoreCase))
+        if (!string.Equals(requestedEmail, owner.Email, StringComparison.OrdinalIgnoreCase))
         {
             var emailChangeRequested = await RequestEmailChangeAsync(requestedEmail, cancellationToken);
             if (!emailChangeRequested)
             {
-                ModelState.AddModelError(nameof(model.Email), "Profile details were saved, but the email change could not be started. Please try again.");
-                model.ProfilePhotoUrl = profile.ProfilePhotoUrl;
-                TempData["ProfileMessage"] = "Your profile details were saved.";
+                ModelState.AddModelError(nameof(model.Email), "Shop details were saved, but the email change could not be started. Please try again.");
+                model.ProfilePhotoUrl = owner.ProfilePhotoUrl;
+                TempData["ProfileMessage"] = "Your shop details were saved.";
                 return View(model);
             }
 
             TempData["ProfileMessage"] =
-                $"Profile updated. Email change requested for {requestedEmail}. If verification is enabled, confirm the link sent to that address; after the email changes, sign in with the new email once to sync your account.";
+                $"Shop details saved. Email change requested for {requestedEmail}. Confirm the verification link; after the email changes, sign in with the new email once to sync your account.";
         }
         else
         {
-            TempData["ProfileMessage"] = "Profile updated successfully.";
+            TempData["ProfileMessage"] = "Shop and account details updated successfully.";
         }
 
         HttpContext.Session.SetString("BusinessName", profile.BusinessName ?? string.Empty);
-        HttpContext.Session.SetString("Username", profile.Username);
+        HttpContext.Session.SetString("Username", owner.Username);
 
         return RedirectToAction(nameof(Account));
     }
-
     [HttpGet]
     public async Task<IActionResult> BusinessSummary(CancellationToken cancellationToken)
     {
@@ -372,7 +406,16 @@ public sealed class ProfileController : Controller
     }
 
     [HttpGet]
-    public IActionResult UnlimitedPlan() => View();
+    public async Task<IActionResult> UnlimitedPlan(CancellationToken cancellationToken)
+    {
+        var shop = await GetCurrentProfileAsync(cancellationToken);
+        if (shop is null)
+            return RedirectToAction("Login", "Account");
+
+        ViewBag.ActiveShopName = shop.BusinessName ?? "Your shop";
+        ViewBag.ActiveShopProfileId = shop.Id;
+        return View();
+    }
 
     [HttpPost]
     [ValidateAntiForgeryToken]
@@ -383,12 +426,15 @@ public sealed class ProfileController : Controller
         if (IsStaff())
             return Forbid();
 
-        var profile = await GetCurrentProfileAsync(cancellationToken);
-        if (profile is null)
+        var shop = await GetCurrentProfileAsync(cancellationToken);
+        if (shop is null)
             return RedirectToAction("Login", "Account");
 
-        // The browser submits only a plan key. Price, duration and bonus are
-        // resolved here so client-side edits cannot change the requested offer.
+        var owner = await GetOwnerProfileAsync(shop, cancellationToken);
+        if (owner is null)
+            return RedirectToAction("Login", "Account");
+
+        // Prices and duration are resolved server-side; the browser submits only a plan key.
         (string Name, string Price, string Duration, string Bonus)? selectedPlan =
             (plan ?? string.Empty).Trim().ToLowerInvariant() switch
             {
@@ -405,22 +451,28 @@ public sealed class ProfileController : Controller
         }
 
         var planDetails = selectedPlan.Value;
-        var customerName = !string.IsNullOrWhiteSpace(profile.FullName)
-            ? profile.FullName.Trim()
-            : profile.Username;
-        var businessName = string.IsNullOrWhiteSpace(profile.BusinessName)
+        var customerName = !string.IsNullOrWhiteSpace(owner.FullName)
+            ? owner.FullName.Trim()
+            : owner.Username;
+        var shopName = string.IsNullOrWhiteSpace(shop.BusinessName)
             ? "Not provided"
-            : profile.BusinessName.Trim();
-        var phoneNumber = string.IsNullOrWhiteSpace(profile.PhoneNumber)
+            : shop.BusinessName.Trim();
+        var ownerPhone = string.IsNullOrWhiteSpace(owner.PhoneNumber)
             ? "Not provided"
-            : profile.PhoneNumber.Trim();
-        var email = string.IsNullOrWhiteSpace(profile.Email)
+            : owner.PhoneNumber.Trim();
+        var ownerEmail = string.IsNullOrWhiteSpace(owner.Email)
             ? "Not provided"
-            : profile.Email.Trim();
-        var currentPlan = string.IsNullOrWhiteSpace(profile.SubscriptionPlan)
-            ? "Not set"
-            : profile.SubscriptionPlan.Trim();
-        var currentPlanEnd = profile.SubscriptionEndsAt?.ToString("dd MMM yyyy", CultureInfo.InvariantCulture)
+            : owner.Email.Trim();
+        var shopPhone = string.IsNullOrWhiteSpace(shop.PhoneNumber)
+            ? "Not provided"
+            : shop.PhoneNumber.Trim();
+        var shopAddress = string.IsNullOrWhiteSpace(shop.Address)
+            ? "Not provided"
+            : shop.Address.Trim();
+        var currentPlan = string.IsNullOrWhiteSpace(shop.SubscriptionPlan)
+            ? "free"
+            : shop.SubscriptionPlan.Trim();
+        var currentPlanEnd = shop.SubscriptionEndsAt?.ToString("dd MMM yyyy", CultureInfo.InvariantCulture)
             ?? "Not set";
 
         var indiaTimeZone = TimeZoneInfo.FindSystemTimeZoneById(
@@ -430,27 +482,30 @@ public sealed class ProfileController : Controller
 
         var message = string.Join("\n",
         [
-            "*PHARMAHEX — SUBSCRIPTION ENQUIRY*",
+            "*PHARMAHEX — SHOP SUBSCRIPTION ENQUIRY*",
             string.Empty,
-            "*Customer details*",
-            $"Name: {customerName}",
-            $"Pharmacy: {businessName}",
-            $"PharmaHex Profile ID: {profile.Id}",
-            $"Registered phone: {phoneNumber}",
-            $"Email: {email}",
+            "*Shop requesting subscription*",
+            $"Shop / Branch name: {shopName}",
+            $"Shop Profile ID: {shop.Id}",
+            $"Shop contact number: {shopPhone}",
+            $"Shop address: {shopAddress}",
+            $"Current shop plan: {currentPlan}",
+            $"Current shop plan end date: {currentPlanEnd}",
+            string.Empty,
+            "*Owner account details*",
+            $"Owner name: {customerName}",
+            $"Owner Profile ID: {owner.Id}",
+            $"Registered phone: {ownerPhone}",
+            $"Email: {ownerEmail}",
             string.Empty,
             "*Selected subscription plan*",
             $"Plan: {planDetails.Name}",
             $"Price: {planDetails.Price}",
             $"Base validity: {planDetails.Duration}",
             $"Extra access: {planDetails.Bonus}",
-            string.Empty,
-            "*Current account details*",
-            $"Current plan: {currentPlan}",
-            $"Current plan end date: {currentPlanEnd}",
             $"Request time: {requestedAt} IST",
             string.Empty,
-            "I would like to discuss the payment process and subscription activation. Please contact me.",
+            "Please activate the selected subscription for the shop identified above. This request is for this shop only; other shops under the same owner have separate subscriptions.",
             string.Empty,
             "Note: This is a subscription request only. No payment has been made through the app."
         ]);
@@ -459,16 +514,19 @@ public sealed class ProfileController : Controller
         var whatsappUrl = $"https://wa.me/{whatsappBusinessNumber}?text={Uri.EscapeDataString(message)}";
         return Redirect(whatsappUrl);
     }
-
     [HttpPost]
     [ValidateAntiForgeryToken]
     public async Task<IActionResult> Index(ProfileViewModel model, CancellationToken cancellationToken)
     {
-        if (string.Equals(HttpContext.Session.GetString("UserRole"), "Staff", StringComparison.OrdinalIgnoreCase))
+        if (IsStaff())
             return RedirectToAction(nameof(Index));
 
         var profile = await GetCurrentProfileAsync(cancellationToken);
         if (profile is null)
+            return RedirectToAction("Login", "Account");
+
+        var owner = await GetOwnerProfileAsync(profile, cancellationToken);
+        if (owner is null)
             return RedirectToAction("Login", "Account");
 
         if (!ModelState.IsValid)
@@ -477,7 +535,11 @@ public sealed class ProfileController : Controller
         var username = model.Username.Trim();
         var usernameTaken = await _dbContext.Profiles
             .AsNoTracking()
-            .AnyAsync(p => p.Id != profile.Id && p.Username.ToLower() == username.ToLower(), cancellationToken);
+            .AnyAsync(p =>
+                p.OwnerProfileId == null &&
+                p.Id != owner.Id &&
+                p.Username.ToLower() == username.ToLower(),
+                cancellationToken);
 
         if (usernameTaken)
         {
@@ -486,8 +548,8 @@ public sealed class ProfileController : Controller
         }
 
         profile.BusinessName = model.BusinessName.Trim();
-        profile.Username = username;
-        profile.PhoneNumber = string.IsNullOrWhiteSpace(model.PhoneNumber)
+        owner.Username = username;
+        owner.PhoneNumber = string.IsNullOrWhiteSpace(model.PhoneNumber)
             ? null
             : model.PhoneNumber.Trim();
 
@@ -497,20 +559,19 @@ public sealed class ProfileController : Controller
         }
         catch (Exception ex)
         {
-            _logger.LogError(ex, "Failed to update profile {ProfileId}.", profile.Id);
+            _logger.LogError(ex, "Failed to update owner {OwnerProfileId} and shop {ShopProfileId}.", owner.Id, profile.Id);
             ModelState.AddModelError(
                 string.Empty,
                 "Your profile could not be saved. No changes were applied.");
             return View(model);
         }
 
-        HttpContext.Session.SetString("BusinessName", profile.BusinessName);
-        HttpContext.Session.SetString("Username", profile.Username);
+        HttpContext.Session.SetString("BusinessName", profile.BusinessName ?? string.Empty);
+        HttpContext.Session.SetString("Username", owner.Username);
 
         TempData["ProfileMessage"] = "Profile updated successfully.";
         return RedirectToAction(nameof(Index));
     }
-
     [HttpGet]
     public IActionResult Feedback() => View(new FeedbackViewModel());
 
@@ -584,9 +645,8 @@ public sealed class ProfileController : Controller
         var todayIndia = DateOnly.FromDateTime(
             TimeZoneInfo.ConvertTimeFromUtc(nowUtc, indiaTimeZone));
 
-        // Every account receives a 30-calendar-day trial from the account creation
-        // date. This is derived from CreatedAt so existing subscription columns and
-        // manually managed paid-plan dates remain unchanged.
+        // Every shop profile receives its own 30-calendar-day trial from that shop's
+        // CreatedAt. Paid-plan dates remain stored on the individual shop profile.
         var trialEndDate = DateOnly.FromDateTime(createdAtIndia).AddDays(30);
         var trialDaysRemaining = Math.Max(0, trialEndDate.DayNumber - todayIndia.DayNumber);
 
@@ -857,5 +917,18 @@ public sealed class ProfileController : Controller
 
         return await _dbContext.Profiles
             .SingleOrDefaultAsync(p => p.Id == id, cancellationToken);
+    }
+
+    private async Task<Models.Profile?> GetOwnerProfileAsync(
+        Models.Profile activeShop,
+        CancellationToken cancellationToken)
+    {
+        var ownerProfileId = activeShop.OwnerProfileId ?? activeShop.Id;
+        return await _dbContext.Profiles
+            .SingleOrDefaultAsync(owner =>
+                owner.Id == ownerProfileId &&
+                owner.UserId == activeShop.UserId &&
+                owner.OwnerProfileId == null,
+                cancellationToken);
     }
 }
