@@ -311,7 +311,8 @@ public class AccountController : Controller
         var usernameExists = await _dbContext.Profiles
             .AsNoTracking()
             .AnyAsync(
-                p => p.Username.ToLower() == normalizedUsername,
+                p => p.OwnerProfileId == null &&
+                     p.Username.ToLower() == normalizedUsername,
                 cancellationToken);
 
         if (usernameExists)
@@ -323,7 +324,9 @@ public class AccountController : Controller
         var emailExists = await _dbContext.Profiles
             .AsNoTracking()
             .AnyAsync(
-                p => p.Email != null && p.Email.ToLower() == normalizedEmail,
+                p => p.OwnerProfileId == null &&
+                     p.Email != null &&
+                     p.Email.ToLower() == normalizedEmail,
                 cancellationToken);
 
         if (emailExists)
@@ -713,7 +716,8 @@ public class AccountController : Controller
         var username = baseUsername;
         var suffix = 1;
         while (await _dbContext.Profiles.AnyAsync(
-                   p => p.Username.ToLower() == username.ToLower(),
+                   p => p.OwnerProfileId == null &&
+                        p.Username.ToLower() == username.ToLower(),
                    cancellationToken))
             username = $"{baseUsername}{suffix++}";
 
