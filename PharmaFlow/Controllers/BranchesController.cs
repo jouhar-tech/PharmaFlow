@@ -162,9 +162,9 @@ public sealed class BranchesController : Controller
                 (profile.Id == owner.Id || profile.OwnerProfileId == owner.Id),
                 cancellationToken);
 
-        if (target is null || target.ActiveStatus != 1)
+        if (target is null)
         {
-            TempData["BranchError"] = "That shop is unavailable or inactive.";
+            TempData["BranchError"] = "That shop was not found in your account.";
             return RedirectToAction(nameof(Index));
         }
 
