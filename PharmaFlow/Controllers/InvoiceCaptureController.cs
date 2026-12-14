@@ -847,6 +847,9 @@ public sealed class InvoiceCaptureController : Controller
         {
             var productKey = NormalizeKey(item.ProductName);
             var batchKey = NormalizeKey(item.BatchNumber);
+            if (productGroups.TryGetValue(productKey, out var namedProducts) && namedProducts.Count == 1)
+                continue;
+
             if (!batchesByNumber.TryGetValue(batchKey, out var matches))
                 continue;
 
@@ -898,31 +901,43 @@ public sealed class InvoiceCaptureController : Controller
                 .GroupBy(product => product.ProductId)
                 .Select(group => group.First())
                 .ToList();
-
-            if (batchProducts.Count > 1)
-            {
-                validationErrors[item.ImportItemId] =
-                    "This batch number belongs to more than one product in your inventory. Verify the batch number before saving.";
-                continue;
-            }
-
-            var batchProduct = batchProducts.SingleOrDefault();
             Product? nameProduct = null;
 
             if (nameMatches.Count == 1)
             {
                 nameProduct = nameMatches[0];
             }
-            else if (nameMatches.Count > 1 && batchProduct is not null &&
-                     nameMatches.Any(product => product.ProductId == batchProduct.ProductId))
+            else if (nameMatches.Count > 1 && batchProducts.Count == 1 &&
+                     nameMatches.Any(product => product.ProductId == batchProducts[0].ProductId))
             {
-                nameProduct = batchProduct;
+                nameProduct = batchProducts[0];
             }
             else if (nameMatches.Count > 1)
             {
                 validationErrors[item.ImportItemId] =
                     "Multiple inventory products have this name. Match the correct batch number or clean the duplicate product records first.";
                 continue;
+            }
+
+            Product? batchProduct;
+            if (batchProducts.Count > 1)
+            {
+                if (nameProduct is null ||
+                    !batchProducts.Any(product => product.ProductId == nameProduct.ProductId))
+                {
+                    validationErrors[item.ImportItemId] =
+                        "This batch number belongs to more than one product. The medicine name does not identify one of those products.";
+                    continue;
+                }
+
+                batchProduct = nameProduct;
+                batchMatches = batchMatches
+                    .Where(batch => batch.ProductId == nameProduct.ProductId)
+                    .ToList();
+            }
+            else
+            {
+                batchProduct = batchProducts.SingleOrDefault();
             }
 
             if (nameProduct is not null && batchProduct is not null &&
