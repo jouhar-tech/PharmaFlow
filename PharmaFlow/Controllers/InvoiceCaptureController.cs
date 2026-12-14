@@ -889,30 +889,17 @@ public sealed class InvoiceCaptureController : Controller
                 .ToListAsync(cancellationToken);
 
         var batchLookup = existingBatches
-            .GroupBy(batch => BatchKey(batch.ProductId, batch.BatchNumber))
+            .GroupBy(batch => BatchKey(batch.ProductId, batch.BatchNumber, batch.ExpiryDate))
             .ToDictionary(group => group.Key, group => group.First(), StringComparer.OrdinalIgnoreCase);
 
         var aggregateRows = new List<AggregatedStockRow>();
 
         foreach (var group in postedItems.GroupBy(
-                     item => $"{NormalizeKey(item.ProductName)}\u001F{NormalizeKey(item.BatchNumber)}",
+                     item => $"{NormalizeKey(item.ProductName)}\u001F{NormalizeKey(item.BatchNumber)}\u001F{item.ExpiryDate!.Value.ToString("yyyyMMdd", CultureInfo.InvariantCulture)}",
                      StringComparer.OrdinalIgnoreCase))
         {
             var rows = group.ToList();
             var first = rows[0];
-            var distinctExpiryDates = rows
-                .Select(row => row.ExpiryDate)
-                .Distinct()
-                .ToList();
-
-            if (distinctExpiryDates.Count != 1)
-            {
-                foreach (var row in rows)
-                    validationErrors[row.ImportItemId] =
-                        "The same product and batch has different expiry dates in this review.";
-                continue;
-            }
-
             var quantity = rows.Sum(row => row.Quantity.GetValueOrDefault());
             var purchaseUnitPrice = rows
                 .Select(row => row.PurchaseUnitPrice)
@@ -925,7 +912,7 @@ public sealed class InvoiceCaptureController : Controller
                 first,
                 product,
                 first.BatchNumber.Trim(),
-                distinctExpiryDates[0]!.Value,
+                first.ExpiryDate!.Value,
                 quantity,
                 purchaseUnitPrice,
                 mrp,
@@ -940,7 +927,7 @@ public sealed class InvoiceCaptureController : Controller
             if (row.Product.ProductId <= 0)
                 continue;
 
-            var key = BatchKey(row.Product.ProductId, row.BatchNumber);
+            var key = BatchKey(row.Product.ProductId, row.BatchNumber, row.ExpiryDate);
             if (!batchLookup.TryGetValue(key, out var existingBatch))
                 continue;
 
@@ -955,12 +942,6 @@ public sealed class InvoiceCaptureController : Controller
                 foreach (var item in row.SourceItems)
                     validationErrors[item.ImportItemId] =
                         "This batch is quarantined and cannot receive new stock.";
-            }
-            else if (existingBatch.ExpiryDate != row.ExpiryDate)
-            {
-                foreach (var item in row.SourceItems)
-                    validationErrors[item.ImportItemId] =
-                        $"Existing batch expiry is {existingBatch.ExpiryDate:dd MMM yyyy}, which does not match the invoice.";
             }
             else if (existingBatch.QuantityOnHand + row.Quantity > 999_999_999m)
             {
@@ -990,7 +971,7 @@ public sealed class InvoiceCaptureController : Controller
 
             foreach (var row in aggregateRows)
             {
-                var key = BatchKey(row.Product.ProductId, row.BatchNumber);
+                var key = BatchKey(row.Product.ProductId, row.BatchNumber, row.ExpiryDate);
 
                 if (batchLookup.TryGetValue(key, out var existingBatch))
                 {
@@ -1070,7 +1051,7 @@ public sealed class InvoiceCaptureController : Controller
                 }
 
                 var product = rowProducts[item];
-                var batch = newBatchLookup[BatchKey(product.ProductId, item.BatchNumber)];
+                var batch = newBatchLookup[BatchKey(product.ProductId, item.BatchNumber, item.ExpiryDate!.Value)];
 
                 InvoiceImportItem entity;
                 if (item.ImportItemId > 0 && importItemsById.TryGetValue(item.ImportItemId, out var existingItem))
@@ -1177,7 +1158,7 @@ public sealed class InvoiceCaptureController : Controller
                 .ToListAsync(cancellationToken);
 
         var batchMap = batches
-            .GroupBy(batch => BatchKey(batch.ProductId, batch.BatchNumber))
+            .GroupBy(batch => BatchKey(batch.ProductId, batch.BatchNumber, batch.ExpiryDate))
             .ToDictionary(group => group.Key, group => group.First(), StringComparer.OrdinalIgnoreCase);
 
         var isSavedImport = string.Equals(
@@ -1265,10 +1246,10 @@ public sealed class InvoiceCaptureController : Controller
         }
 
         var product = products[0];
-        var batchKey = BatchKey(product.ProductId, item.BatchNumber);
+        var batchKey = BatchKey(product.ProductId, item.BatchNumber, item.ExpiryDate!.Value);
 
         if (!batchMap.TryGetValue(batchKey, out var batch))
-            return ("ready", "Existing product. New batch will be created.", product.ProductId, null);
+            return ("ready", "A separate stock batch will be created for this expiry date.", product.ProductId, null);
 
         if (!batch.IsActive)
             return ("needs_review", "This batch already exists but is inactive.", product.ProductId, batch.BatchId);
@@ -1276,14 +1257,7 @@ public sealed class InvoiceCaptureController : Controller
         if (batch.IsQuarantined)
             return ("needs_review", "This batch is quarantined and cannot receive new stock.", product.ProductId, batch.BatchId);
 
-        if (batch.ExpiryDate != item.ExpiryDate.Value)
-            return (
-                "needs_review",
-                $"Existing batch expiry is {batch.ExpiryDate:dd MMM yyyy}, which does not match.",
-                product.ProductId,
-                batch.BatchId);
-
-        return ("ready", "Existing product and batch. Quantity will be added to current stock.", product.ProductId, batch.BatchId);
+        return ("ready", "Matching batch and expiry found. Quantity will be added to current stock.", product.ProductId, batch.BatchId);
     }
 
     private static (bool IsValid, string Message) ValidateParsedItem(
@@ -1376,6 +1350,9 @@ public sealed class InvoiceCaptureController : Controller
 
     private static string BatchKey(long productId, string batchNumber) =>
         $"{productId}\u001F{NormalizeKey(batchNumber)}";
+
+    private static string BatchKey(long productId, string batchNumber, DateOnly expiryDate) =>
+        $"{BatchKey(productId, batchNumber)}\u001F{expiryDate.ToString("yyyyMMdd", CultureInfo.InvariantCulture)}";
 
     private async Task CleanupExpiredDraftsAsync(
         long profileId,
