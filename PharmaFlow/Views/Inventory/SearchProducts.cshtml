@@ -11,7 +11,7 @@
         <div>
             <span class="inventory-action-eyebrow">Add Item</span>
             <h1>Search Product from All Products</h1>
-            <p>Search external product catalogs for medicines, cosmetics and other retail products that are not already in your inventory.</p>
+            <p>Search the global catalog. Existing medicines can be selected again to update their stock.</p>
         </div>
     </header>
 
@@ -41,7 +41,7 @@
 
     <div class="inventory-product-search-source-note">
         <strong>Global product search</strong>
-        <span>Indian medicines use the PharmaHex medicine cache. Other medicines and general products are fetched live from external APIs. Always verify MRP, batch and expiry against the physical stock.</span>
+        <span>Indian medicines use the PharmaHex medicine cache. Other products are fetched from external APIs. Existing product matches open the same inventory item for restocking. Always verify MRP, batch and expiry against the physical stock.</span>
     </div>
 
     <section class="inventory-product-search-results" aria-live="polite">
@@ -155,13 +155,24 @@
                         </div>
 
                         <div class="inventory-product-search-side">
-                            <a asp-action="AddItem"
-                               asp-route-catalogId="@product.CatalogId"
-                               asp-route-source="@(product.CatalogId.HasValue ? "india-medicine-api" : product.Source)"
-                               asp-route-externalId="@product.ExternalId"
-                               class="inventory-product-add-link">
-                                Add to Inventory
-                            </a>
+                            @if (product.ExistingProductId.HasValue)
+                            {
+                                <a asp-action="AddItem"
+                                   asp-route-productId="@product.ExistingProductId.Value"
+                                   class="inventory-product-add-link">
+                                    Add Stock
+                                </a>
+                            }
+                            else
+                            {
+                                <a asp-action="AddItem"
+                                   asp-route-catalogId="@product.CatalogId"
+                                   asp-route-source="@(product.CatalogId.HasValue ? "india-medicine-api" : product.Source)"
+                                   asp-route-externalId="@product.ExternalId"
+                                   class="inventory-product-add-link">
+                                    Add to Inventory
+                                </a>
+                            }
                         </div>
                     </article>
                 }
