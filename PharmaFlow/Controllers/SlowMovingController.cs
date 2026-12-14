@@ -133,9 +133,15 @@ public sealed class SlowMovingController : Controller
             FourMonthCutoffDate = fourMonthCutoffDate,
             OneYearCutoffDate = oneYearCutoffDate,
             AllCount = items.Count,
-            TwoMonthCount = items.Count(item => item.LastActivityDate <= twoMonthCutoffDate),
-            FourMonthCount = items.Count(item => item.LastActivityDate <= fourMonthCutoffDate),
-            OneYearCount = items.Count(item => item.LastActivityDate <= oneYearCutoffDate),
+            TwoMonthCount = items.Count(item =>
+                item.LastActivityDate > twoMonthCutoffDate &&
+                item.LastActivityDate <= oneMonthCutoffDate),
+            FourMonthCount = items.Count(item =>
+                item.LastActivityDate > fourMonthCutoffDate &&
+                item.LastActivityDate <= twoMonthCutoffDate),
+            OneYearCount = items.Count(item =>
+                item.LastActivityDate > oneYearCutoffDate &&
+                item.LastActivityDate <= fourMonthCutoffDate),
             TotalStuckAmount = items.Sum(item => item.StockValue),
             Items = items
         });
