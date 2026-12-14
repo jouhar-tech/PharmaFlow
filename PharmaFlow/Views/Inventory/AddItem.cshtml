@@ -80,7 +80,7 @@
                 </div>
 
                 <div class="inventory-add-field">
-                    <label asp-for="Mrp">MRP <span>*</span></label>
+                    <label asp-for="Mrp">MRP / Selling Price <span>*</span></label>
                     <div class="inventory-add-price-input">
                         <span>₹</span>
                         <input asp-for="Mrp"
@@ -93,6 +93,22 @@
                                placeholder="0.00" />
                     </div>
                     <span asp-validation-for="Mrp" class="inventory-add-error"></span>
+                </div>
+
+                <div class="inventory-add-field">
+                    <label asp-for="PurchaseUnitPrice">Purchase Price</label>
+                    <div class="inventory-add-price-input">
+                        <span>₹</span>
+                        <input asp-for="PurchaseUnitPrice"
+                               class="inventory-add-input"
+                               type="number"
+                               min="0"
+                               max="999999999"
+                               step="0.01"
+                               inputmode="decimal"
+                               placeholder="Optional" />
+                    </div>
+                    <span asp-validation-for="PurchaseUnitPrice" class="inventory-add-error"></span>
                 </div>
 
                 <div class="inventory-add-field inventory-add-field-wide">
@@ -109,7 +125,7 @@
 
             <div class="inventory-add-note">
                 <strong>Stock entry</strong>
-                <span>A new batch is created automatically for this manual entry. Batch and purchase-cost details are generated separately where required.</span>
+                <span>Adding the same product again replaces its previous on-hand quantity. A matching batch number updates that batch; a different batch keeps its own expiry record.</span>
             </div>
 
             <div class="inventory-add-actions">
