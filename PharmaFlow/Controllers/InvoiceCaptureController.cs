@@ -1245,20 +1245,10 @@ public sealed class InvoiceCaptureController : Controller
         InvoiceImport import,
         CancellationToken cancellationToken)
     {
-        var productNames = import.Items
-            .Select(item => NormalizeKey(item.ProductName))
-            .Where(key => !string.IsNullOrWhiteSpace(key))
-            .Distinct(StringComparer.OrdinalIgnoreCase)
-            .ToList();
-
-        var products = productNames.Count == 0
-            ? new List<Product>()
-            : await _dbContext.Products
-                .AsNoTracking()
-                .Where(product =>
-                    product.ProfileId == import.ProfileId &&
-                    product.IsActive)
-                .ToListAsync(cancellationToken);
+        var products = await _dbContext.Products
+            .AsNoTracking()
+            .Where(product => product.ProfileId == import.ProfileId)
+            .ToListAsync(cancellationToken);
 
         var productMap = products
             .GroupBy(product => NormalizeKey(product.ProductName))
@@ -1267,28 +1257,28 @@ public sealed class InvoiceCaptureController : Controller
                 group => group.ToList(),
                 StringComparer.OrdinalIgnoreCase);
 
-        var matchedProductIds = import.Items
-            .Select(item =>
-            {
-                var key = NormalizeKey(item.ProductName);
-                return productMap.TryGetValue(key, out var matches) && matches.Count == 1
-                    ? matches[0].ProductId
-                    : 0;
-            })
-            .Where(id => id > 0)
-            .Distinct()
+        var requestedBatchKeys = import.Items
+            .Select(item => NormalizeKey(item.BatchNumber))
+            .Where(key => !string.IsNullOrWhiteSpace(key))
+            .Distinct(StringComparer.OrdinalIgnoreCase)
             .ToList();
 
-        var batches = matchedProductIds.Count == 0
+        var batches = requestedBatchKeys.Count == 0
             ? new List<ProductBatch>()
             : await _dbContext.ProductBatches
                 .AsNoTracking()
-                .Where(batch => matchedProductIds.Contains(batch.ProductId))
+                .Include(batch => batch.Product)
+                .Where(batch =>
+                    batch.Product.ProfileId == import.ProfileId &&
+                    requestedBatchKeys.Contains(batch.BatchNumber.Trim().ToUpper()))
                 .ToListAsync(cancellationToken);
 
         var batchMap = batches
-            .GroupBy(batch => BatchKey(batch.ProductId, batch.BatchNumber, batch.ExpiryDate))
-            .ToDictionary(group => group.Key, group => group.First(), StringComparer.OrdinalIgnoreCase);
+            .GroupBy(batch => NormalizeKey(batch.BatchNumber))
+            .ToDictionary(
+                group => group.Key,
+                group => group.OrderByDescending(batch => batch.UpdatedAt).ToList(),
+                StringComparer.OrdinalIgnoreCase);
 
         var isSavedImport = string.Equals(
             import.Status,
@@ -1300,8 +1290,7 @@ public sealed class InvoiceCaptureController : Controller
             .Select(item =>
             {
                 // A saved invoice is a historical record. Do not recalculate its
-                // original validation as if it were an unsaved draft; doing so made
-                // the "Rows saved" summary show zero and could bring removed rows back.
+                // original validation as if it were an unsaved draft.
                 var validation = isSavedImport
                     ? (
                         Status: item.ValidationStatus,
@@ -1353,7 +1342,7 @@ public sealed class InvoiceCaptureController : Controller
     private static (string Status, string Message, long? ProductId, long? BatchId) GetReviewValidation(
         InvoiceImportItem item,
         IReadOnlyDictionary<string, List<Product>> productMap,
-        IReadOnlyDictionary<string, ProductBatch> batchMap)
+        IReadOnlyDictionary<string, List<ProductBatch>> batchMap)
     {
         if (string.IsNullOrWhiteSpace(item.ProductName) ||
             string.IsNullOrWhiteSpace(item.BatchNumber) ||
@@ -1364,29 +1353,71 @@ public sealed class InvoiceCaptureController : Controller
         }
 
         var productKey = NormalizeKey(item.ProductName);
-        if (!productMap.TryGetValue(productKey, out var products) || products.Count == 0)
+        var batchKey = NormalizeKey(item.BatchNumber);
+        var nameMatches = productMap.TryGetValue(productKey, out var namedProducts)
+            ? namedProducts
+            : new List<Product>();
+        var batchMatches = batchMap.TryGetValue(batchKey, out var matchedBatches)
+            ? matchedBatches
+            : new List<ProductBatch>();
+        var batchProducts = batchMatches
+            .Select(batch => batch.Product)
+            .GroupBy(product => product.ProductId)
+            .Select(group => group.First())
+            .ToList();
+
+        if (batchProducts.Count > 1)
+            return ("needs_review", "This batch number belongs to more than one product in your inventory.", null, null);
+
+        var batchProduct = batchProducts.SingleOrDefault();
+        Product? product = null;
+
+        if (nameMatches.Count == 1)
         {
-            return ("ready", "New product will be created.", null, null);
+            product = nameMatches[0];
+        }
+        else if (nameMatches.Count > 1 && batchProduct is not null &&
+                 nameMatches.Any(candidate => candidate.ProductId == batchProduct.ProductId))
+        {
+            product = batchProduct;
+        }
+        else if (nameMatches.Count > 1)
+        {
+            return ("needs_review", "Multiple inventory products have this name. Verify the product or batch number.", null, null);
         }
 
-        if (products.Count > 1)
+        if (product is not null && batchProduct is not null &&
+            product.ProductId != batchProduct.ProductId)
         {
-            return ("needs_review", "Multiple active products have this name. Clean the product master first.", null, null);
+            return ("needs_review", "The product name and batch number match different inventory products.", null, null);
         }
 
-        var product = products[0];
-        var batchKey = BatchKey(product.ProductId, item.BatchNumber, item.ExpiryDate!.Value);
+        product ??= batchProduct;
+        if (product is null)
+            return ("ready", "A new product and stock batch will be created.", null, null);
 
-        if (!batchMap.TryGetValue(batchKey, out var batch))
-            return ("ready", "A separate stock batch will be created for this expiry date.", product.ProductId, null);
+        var existingBatch = batchMatches
+            .Where(batch => batch.ProductId == product.ProductId)
+            .OrderByDescending(batch => batch.UpdatedAt)
+            .FirstOrDefault();
 
-        if (!batch.IsActive)
-            return ("needs_review", "This batch already exists but is inactive.", product.ProductId, batch.BatchId);
+        if (existingBatch?.IsQuarantined == true)
+            return ("needs_review", "This batch is quarantined and cannot receive new stock.", product.ProductId, existingBatch.BatchId);
 
-        if (batch.IsQuarantined)
-            return ("needs_review", "This batch is quarantined and cannot receive new stock.", product.ProductId, batch.BatchId);
+        if (existingBatch is not null)
+        {
+            return (
+                "ready",
+                "Matching product and batch number found. On-hand quantity, expiry and available prices will be replaced with the new receipt details.",
+                product.ProductId,
+                existingBatch.BatchId);
+        }
 
-        return ("ready", "Matching batch and expiry found. Quantity will be added to current stock.", product.ProductId, batch.BatchId);
+        return (
+            "ready",
+            "Existing product found. Previous on-hand stock will be marked sold out and a new batch will be created for this expiry.",
+            product.ProductId,
+            null);
     }
 
     private static (bool IsValid, string Message) ValidateParsedItem(
