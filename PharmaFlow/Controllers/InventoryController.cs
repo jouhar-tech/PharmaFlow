@@ -65,12 +65,15 @@ public sealed class InventoryController : Controller
                 {
                     var nameKey = NormalizeProductKey(item.ProductName);
                     var barcode = item.Barcode?.Trim();
-                    var matches = profileProducts
-                        .Where(product =>
-                            (item.CatalogId.HasValue && product.CatalogId == item.CatalogId) ||
-                            (!string.IsNullOrWhiteSpace(barcode) &&
-                             string.Equals(product.Barcode?.Trim(), barcode, StringComparison.OrdinalIgnoreCase)) ||
-                            NormalizeProductKey(product.ProductName) == nameKey)
+                    var strongMatches = item.CatalogId.HasValue
+                        ? profileProducts.Where(product => product.CatalogId == item.CatalogId).ToList()
+                        : !string.IsNullOrWhiteSpace(barcode)
+                            ? profileProducts.Where(product => string.Equals(
+                                product.Barcode?.Trim(), barcode, StringComparison.OrdinalIgnoreCase)).ToList()
+                            : new List<Product>();
+                    var matches = (strongMatches.Count > 0
+                            ? strongMatches
+                            : profileProducts.Where(product => NormalizeProductKey(product.ProductName) == nameKey).ToList())
                         .Select(product => product.ProductId)
                         .Distinct()
                         .ToList();
@@ -382,7 +385,9 @@ public sealed class InventoryController : Controller
                 barcodeProduct = found.SingleOrDefault();
             }
 
-            var batchProduct = batchMatches.SingleOrDefault()?.Product;
+            var batchProduct = batchMatches
+                .OrderByDescending(batch => batch.UpdatedAt)
+                .FirstOrDefault()?.Product;
             Product? nameProduct = null;
             if (nameMatches.Count == 1)
                 nameProduct = nameMatches[0];
