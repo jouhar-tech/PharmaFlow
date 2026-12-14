@@ -14013,11 +14013,24 @@ body.theme-dark .slow-moving-total-card {
     font-weight: 850;
   }
 
+  .home-mobile-quick-action-invoice {
+    grid-column: 1 / -1;
+    position: relative;
+  }
+
   .home-mobile-quick-action-invoice .home-mobile-action-icon {
     background: #fef3c7;
     color: #92400e;
     font-size: 1.35rem;
     font-weight: 900;
+  }
+
+  .home-mobile-quick-action-chevron {
+    position: absolute;
+    top: 50%;
+    right: 1rem;
+    transform: translateY(-50%);
+    color: #517b86;
   }
 
   .home-mobile-quick-action small {
@@ -14081,6 +14094,10 @@ body.theme-dark .slow-moving-total-card {
     body.theme-dark .home-mobile-quick-action-invoice .home-mobile-action-icon {
     background: #422006;
     color: #fde68a;
+  }
+
+  body.theme-dark .home-mobile-quick-action-chevron {
+    color: #94a3b8;
   }
 
   body.theme-dark .home-mobile-quick-action small {
@@ -17760,6 +17777,7 @@ body.theme-dark .purchase-invoice-preview-dialog-panel > header button {
   .home-desktop-action-stock .home-desktop-action-icon { background: #e7f7f2; color: #0f766e; }
   .home-desktop-action-bill .home-desktop-action-icon { background: #eff6ff; color: #2563eb; }
   .home-desktop-action-scan .home-desktop-action-icon { background: #f2edff; color: #6d28d9; }
+  .home-desktop-action-invoice { grid-column: span 2; }
   .home-desktop-action-invoice .home-desktop-action-icon { background: #fef3c7; color: #92400e; }
 
   .home-desktop-action > span:nth-child(2) { display: flex; flex: 1; flex-direction: column; min-width: 0; }
