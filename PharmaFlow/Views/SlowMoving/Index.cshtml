@@ -5,6 +5,7 @@
 }
 
 <div class="slow-moving-page-modern"
+     data-one-month-cutoff="@Model.OneMonthCutoffDate.ToString("yyyy-MM-dd")"
      data-two-month-cutoff="@Model.TwoMonthCutoffDate.ToString("yyyy-MM-dd")"
      data-four-month-cutoff="@Model.FourMonthCutoffDate.ToString("yyyy-MM-dd")"
      data-one-year-cutoff="@Model.OneYearCutoffDate.ToString("yyyy-MM-dd")">
@@ -203,9 +204,17 @@
         if (activeFilter === 'all') return true;
         if (!lastActivity) return false;
 
-        if (activeFilter === 'two') return lastActivity <= cutoffs.two;
-        if (activeFilter === 'four') return lastActivity <= cutoffs.four;
-        if (activeFilter === 'year') return lastActivity <= cutoffs.year;
+        if (activeFilter === 'two') {
+            return lastActivity > cutoffs.two && lastActivity <= root.dataset.oneMonthCutoff;
+        }
+
+        if (activeFilter === 'four') {
+            return lastActivity > cutoffs.four && lastActivity <= cutoffs.two;
+        }
+
+        if (activeFilter === 'year') {
+            return lastActivity > cutoffs.year && lastActivity <= cutoffs.four;
+        }
 
         if (activeFilter === 'custom') {
             const from = customFrom?.value || '';
