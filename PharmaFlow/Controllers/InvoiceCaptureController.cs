@@ -1037,30 +1037,22 @@ public sealed class InvoiceCaptureController : Controller
             if (validationErrors.Count > 0)
                 break;
 
+            if (row.Quantity <= 0m || row.Quantity > 999_999_999m)
+            {
+                foreach (var item in row.SourceItems)
+                    validationErrors[item.ImportItemId] = "The incoming stock quantity is too large or invalid.";
+                continue;
+            }
+
             if (row.Product.ProductId <= 0)
                 continue;
 
-            var key = BatchKey(row.Product.ProductId, row.BatchNumber, row.ExpiryDate);
-            if (!batchLookup.TryGetValue(key, out var existingBatch))
-                continue;
-
-            if (!existingBatch.IsActive)
-            {
-                foreach (var item in row.SourceItems)
-                    validationErrors[item.ImportItemId] =
-                        "This batch already exists but is inactive. Reactivate it or use a different batch number.";
-            }
-            else if (existingBatch.IsQuarantined)
+            var key = BatchKey(row.Product.ProductId, row.BatchNumber);
+            if (batchLookup.TryGetValue(key, out var existingBatch) && existingBatch.IsQuarantined)
             {
                 foreach (var item in row.SourceItems)
                     validationErrors[item.ImportItemId] =
                         "This batch is quarantined and cannot receive new stock.";
-            }
-            else if (existingBatch.QuantityOnHand + row.Quantity > 999_999_999m)
-            {
-                foreach (var item in row.SourceItems)
-                    validationErrors[item.ImportItemId] =
-                        "The resulting stock quantity is too large.";
             }
         }
 
@@ -1080,17 +1072,44 @@ public sealed class InvoiceCaptureController : Controller
 
             await _dbContext.SaveChangesAsync(cancellationToken);
 
+            var now = DateTime.UtcNow;
+            var incomingProductIds = rowProducts.Values
+                .Select(product => product.ProductId)
+                .Where(productId => productId > 0)
+                .Distinct()
+                .ToList();
+
+            // A new receipt is treated as movement for the medicine. Retire all
+            // previous usable on-hand quantities for each product, then apply every
+            // batch contained in this invoice. Old batches remain for traceability.
+            var previousStockBatches = incomingProductIds.Count == 0
+                ? new List<ProductBatch>()
+                : await _dbContext.ProductBatches
+                    .Where(batch =>
+                        incomingProductIds.Contains(batch.ProductId) &&
+                        batch.IsActive &&
+                        !batch.IsQuarantined &&
+                        batch.QuantityOnHand > 0)
+                    .ToListAsync(cancellationToken);
+
+            foreach (var previousBatch in previousStockBatches)
+            {
+                previousBatch.QuantityOnHand = 0m;
+                previousBatch.UpdatedAt = now;
+            }
+
             var newBatchLookup = new Dictionary<string, ProductBatch>(StringComparer.OrdinalIgnoreCase);
 
             foreach (var row in aggregateRows)
             {
-                var key = BatchKey(row.Product.ProductId, row.BatchNumber, row.ExpiryDate);
+                var key = BatchKey(row.Product.ProductId, row.BatchNumber);
 
                 if (batchLookup.TryGetValue(key, out var existingBatch))
                 {
-                    existingBatch.QuantityOnHand += row.Quantity;
+                    existingBatch.BatchNumber = row.BatchNumber;
+                    existingBatch.ExpiryDate = row.ExpiryDate;
+                    existingBatch.QuantityOnHand = row.Quantity;
 
-                    // Only replace stored prices when a positive value is available.
                     if (row.PurchaseUnitPrice is > 0m)
                     {
                         existingBatch.PurchaseUnitPrice = decimal.Round(
@@ -1107,10 +1126,11 @@ public sealed class InvoiceCaptureController : Controller
                             MidpointRounding.AwayFromZero);
                     }
 
-                    existingBatch.UpdatedAt = DateTime.UtcNow;
+                    existingBatch.IsActive = true;
+                    existingBatch.UpdatedAt = now;
                     newBatchLookup[key] = existingBatch;
                 }
-                else if (!newBatchLookup.ContainsKey(key))
+                else
                 {
                     var newBatch = new ProductBatch
                     {
@@ -1126,16 +1146,12 @@ public sealed class InvoiceCaptureController : Controller
                             : 0m,
                         IsQuarantined = false,
                         IsActive = true,
-                        CreatedAt = DateTime.UtcNow,
-                        UpdatedAt = DateTime.UtcNow
+                        CreatedAt = now,
+                        UpdatedAt = now
                     };
 
                     _dbContext.ProductBatches.Add(newBatch);
                     newBatchLookup[key] = newBatch;
-                }
-                else
-                {
-                    newBatchLookup[key].QuantityOnHand += row.Quantity;
                 }
             }
 
