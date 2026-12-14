@@ -334,11 +334,12 @@ public sealed class InventoryController : Controller
                 .Distinct()
                 .ToList();
 
-            if (batchProductIds.Count > 1)
+            if (batchProductIds.Count > 1 &&
+                !(nameMatches.Count == 1 && batchProductIds.Contains(nameMatches[0].ProductId)))
             {
                 await transaction.RollbackAsync(CancellationToken.None);
                 ModelState.AddModelError(nameof(model.BatchNumber),
-                    "This batch number belongs to multiple products. Verify the batch number before adding stock.");
+                    "This batch number belongs to multiple products. Enter the matching product name to identify the correct stock item.");
                 return View(model);
             }
 
@@ -385,7 +386,11 @@ public sealed class InventoryController : Controller
                 barcodeProduct = found.SingleOrDefault();
             }
 
-            var batchProduct = batchMatches
+            var batchProductCandidates = nameMatches.Count == 1 &&
+                                         batchProductIds.Contains(nameMatches[0].ProductId)
+                ? batchMatches.Where(batch => batch.ProductId == nameMatches[0].ProductId).ToList()
+                : batchMatches;
+            var batchProduct = batchProductCandidates
                 .OrderByDescending(batch => batch.UpdatedAt)
                 .FirstOrDefault()?.Product;
             Product? nameProduct = null;
