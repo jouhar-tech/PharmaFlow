@@ -845,15 +845,6 @@ public sealed class InvoiceCaptureController : Controller
         var newProducts = new Dictionary<string, Product>(StringComparer.OrdinalIgnoreCase);
         var rowProducts = new Dictionary<InvoiceReviewItemViewModel, Product>();
 
-        foreach (var ambiguousProduct in batchProductCandidatesByName.Where(entry => entry.Value.Count > 1))
-        {
-            foreach (var item in postedItems.Where(item => NormalizeKey(item.ProductName) == ambiguousProduct.Key))
-            {
-                validationErrors[item.ImportItemId] =
-                    "This invoice product name and its batch numbers point to multiple existing product records. Verify the product master before saving.";
-            }
-        }
-
         foreach (var item in postedItems)
         {
             var productKey = NormalizeKey(item.ProductName);
@@ -938,7 +929,6 @@ public sealed class InvoiceCaptureController : Controller
 
             product.IsActive = true;
             rowProducts[item] = product;
-            resolvedProducts[productKey] = product;
         }
 
         if (validationErrors.Count > 0)
@@ -968,7 +958,7 @@ public sealed class InvoiceCaptureController : Controller
                          var productIdentity = product.ProductId > 0
                              ? product.ProductId.ToString(CultureInfo.InvariantCulture)
                              : "new:" + NormalizeKey(product.ProductName);
-                         return $"{productIdentity}\\u001F{NormalizeKey(item.BatchNumber)}\\u001F{item.ExpiryDate!.Value.ToString("yyyyMMdd", CultureInfo.InvariantCulture)}";
+                         return $"{productIdentity}\u001F{NormalizeKey(item.BatchNumber)}\u001F{item.ExpiryDate!.Value.ToString("yyyyMMdd", CultureInfo.InvariantCulture)}";
                      },
                      StringComparer.OrdinalIgnoreCase))
         {
