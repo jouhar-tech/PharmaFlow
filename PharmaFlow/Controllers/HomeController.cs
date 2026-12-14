@@ -44,6 +44,9 @@ namespace PharmaFlow.Controllers
             decimal customerOutstandingAmount = 0m;
             var customersWithOutstanding = 0;
             var remindersDueCount = 0;
+            var pendingSupplierInvoiceCount = 0;
+            long? latestPendingSupplierInvoiceId = null;
+            string? latestPendingSupplierInvoiceName = null;
             string? profileFullName = null;
             string? profilePhotoUrl = null;
             string? dashboardBackgroundUrl = null;
@@ -169,6 +172,38 @@ namespace PharmaFlow.Controllers
                         reminder.ReminderDate.Value <= today,
                         cancellationToken);
 
+                pendingSupplierInvoiceCount = await _dbContext.InvoiceImports
+                    .AsNoTracking()
+                    .CountAsync(invoice =>
+                        invoice.ProfileId == profileId &&
+                        invoice.Status == "draft",
+                        cancellationToken);
+
+                if (pendingSupplierInvoiceCount > 0)
+                {
+                    var latestDraft = await _dbContext.InvoiceImports
+                        .AsNoTracking()
+                        .Where(invoice =>
+                            invoice.ProfileId == profileId &&
+                            invoice.Status == "draft")
+                        .OrderByDescending(invoice => invoice.UpdatedAt)
+                        .Select(invoice => new
+                        {
+                            invoice.ImportId,
+                            invoice.DistributorName,
+                            invoice.OriginalFileName
+                        })
+                        .FirstOrDefaultAsync(cancellationToken);
+
+                    if (latestDraft is not null)
+                    {
+                        latestPendingSupplierInvoiceId = latestDraft.ImportId;
+                        latestPendingSupplierInvoiceName = string.IsNullOrWhiteSpace(latestDraft.DistributorName)
+                            ? latestDraft.OriginalFileName
+                            : latestDraft.DistributorName;
+                    }
+                }
+
             }
 
             var dashboard = new DashboardViewModel
@@ -184,7 +219,10 @@ namespace PharmaFlow.Controllers
                 TodaySalesAmount = todaySalesAmount,
                 CustomerOutstandingAmount = customerOutstandingAmount,
                 CustomersWithOutstanding = customersWithOutstanding,
-                RemindersDueCount = remindersDueCount
+                RemindersDueCount = remindersDueCount,
+                PendingSupplierInvoiceCount = pendingSupplierInvoiceCount,
+                LatestPendingSupplierInvoiceId = latestPendingSupplierInvoiceId,
+                LatestPendingSupplierInvoiceName = latestPendingSupplierInvoiceName
             };
 
             return View(dashboard);
