@@ -897,13 +897,6 @@ public sealed class InvoiceCaptureController : Controller
                 continue;
             }
 
-            if (batchMatches.Count > 1)
-            {
-                validationErrors[item.ImportItemId] =
-                    "Duplicate records already exist for this batch number. Review the existing batches before saving.";
-                continue;
-            }
-
             var batchProduct = batchProducts.SingleOrDefault();
             Product? nameProduct = null;
 
@@ -982,6 +975,7 @@ public sealed class InvoiceCaptureController : Controller
 
         var batchLookup = existingBatches
             .Where(batch => existingProductIds.Contains(batch.ProductId))
+            .OrderByDescending(batch => batch.UpdatedAt)
             .GroupBy(batch => BatchKey(batch.ProductId, batch.BatchNumber))
             .ToDictionary(group => group.Key, group => group.First(), StringComparer.OrdinalIgnoreCase);
 
