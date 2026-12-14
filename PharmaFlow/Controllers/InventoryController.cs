@@ -305,11 +305,11 @@ public sealed class InventoryController : Controller
         {
             var now = DateTime.UtcNow;
             var productNameKey = NormalizeProductKey(model.ProductName);
-            var nameMatches = await _dbContext.Products
+            var profileProducts = await _dbContext.Products
                 .Where(p => p.ProfileId == profileId)
                 .OrderBy(p => p.ProductId)
                 .ToListAsync(cancellationToken);
-            nameMatches = nameMatches
+            var nameMatches = profileProducts
                 .Where(p => NormalizeProductKey(p.ProductName) == productNameKey)
                 .ToList();
 
@@ -355,11 +355,9 @@ public sealed class InventoryController : Controller
             Product? catalogueProduct = null;
             if (globalProduct?.CatalogId is long catalogId)
             {
-                var matches = nameMatches.Count == 0
-                    ? await _dbContext.Products
-                        .Where(p => p.ProfileId == profileId && p.CatalogId == catalogId)
-                        .ToListAsync(cancellationToken)
-                    : nameMatches.Where(p => p.CatalogId == catalogId).ToList();
+                var matches = profileProducts
+                    .Where(p => p.CatalogId == catalogId)
+                    .ToList();
                 if (matches.Count > 1)
                 {
                     await transaction.RollbackAsync(CancellationToken.None);
@@ -373,10 +371,7 @@ public sealed class InventoryController : Controller
             if (globalProduct is not null && !string.IsNullOrWhiteSpace(globalProduct.Barcode))
             {
                 var barcode = globalProduct.Barcode.Trim();
-                var matches = await _dbContext.Products
-                    .Where(p => p.ProfileId == profileId && p.Barcode != null)
-                    .ToListAsync(cancellationToken);
-                var found = matches.Where(p => string.Equals(
+                var found = profileProducts.Where(p => string.Equals(
                     p.Barcode?.Trim(), barcode, StringComparison.OrdinalIgnoreCase)).ToList();
                 if (found.Count > 1)
                 {
