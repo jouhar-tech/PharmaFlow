@@ -23,8 +23,12 @@ public sealed class InventoryAddItemViewModel
     public decimal Quantity { get; set; }
 
     [Range(0.01, 999999999, ErrorMessage = "MRP must be greater than 0.")]
-    [Display(Name = "MRP")]
+    [Display(Name = "MRP / Selling Price")]
     public decimal Mrp { get; set; }
+
+    [Range(0, 999999999, ErrorMessage = "Purchase price must be zero or a valid positive amount.")]
+    [Display(Name = "Purchase Price")]
+    public decimal? PurchaseUnitPrice { get; set; }
 
     [DataType(DataType.Date)]
     [Display(Name = "Expiry")]
@@ -35,6 +39,7 @@ public sealed class InventoryAddItemViewModel
 
 public sealed class InventoryProductSearchItemViewModel
 {
+    public long? ExistingProductId { get; init; }
     public long? CatalogId { get; init; }
     public string Source { get; init; } = string.Empty;
     public string ExternalId { get; init; } = string.Empty;
