@@ -248,57 +248,68 @@ public sealed class BillingController : Controller
 
         try
         {
-            Product? product = null;
+            var now = DateTime.UtcNow;
+            var profileProducts = await _dbContext.Products
+                .Where(item => item.ProfileId == profileId)
+                .OrderBy(item => item.ProductId)
+                .ToListAsync(cancellationToken);
 
-            if (globalProduct.CatalogId.HasValue)
+            var catalogueMatches = globalProduct.CatalogId.HasValue
+                ? profileProducts.Where(item => item.CatalogId == globalProduct.CatalogId.Value).ToList()
+                : new List<Product>();
+            var barcodeMatches = !string.IsNullOrWhiteSpace(globalProduct.Barcode)
+                ? profileProducts.Where(item => string.Equals(
+                    item.Barcode?.Trim(), globalProduct.Barcode.Trim(), StringComparison.OrdinalIgnoreCase)).ToList()
+                : new List<Product>();
+            var nameMatches = profileProducts
+                .Where(item => NormalizeProductKey(item.ProductName) == NormalizeProductKey(globalProduct.ProductName))
+                .ToList();
+
+            var batchMatches = await _dbContext.ProductBatches
+                .Include(batch => batch.Product)
+                .Where(batch =>
+                    batch.Product.ProfileId == profileId &&
+                    batch.BatchNumber.Trim().ToUpper() == batchNumber.ToUpperInvariant())
+                .OrderBy(batch => batch.BatchId)
+                .ToListAsync(cancellationToken);
+            var batchProductIds = batchMatches.Select(batch => batch.ProductId).Distinct().ToList();
+
+            if (batchProductIds.Count > 1)
             {
-                product = await _dbContext.Products.FirstOrDefaultAsync(
-                    item => item.ProfileId == profileId &&
-                            item.CatalogId == globalProduct.CatalogId.Value,
-                    cancellationToken);
+                await transaction.RollbackAsync(CancellationToken.None);
+                return Conflict(new { message = "This batch number belongs to multiple products. Verify the batch number before adding stock." });
             }
 
-            if (product is null && !string.IsNullOrWhiteSpace(globalProduct.Barcode))
+            var batchProduct = batchMatches
+                .OrderByDescending(batch => batch.UpdatedAt)
+                .FirstOrDefault()?.Product;
+            Product? nameProduct = null;
+            if (nameMatches.Count == 1)
+                nameProduct = nameMatches[0];
+            else if (nameMatches.Count > 1 && batchProduct is not null &&
+                     nameMatches.Any(item => item.ProductId == batchProduct.ProductId))
+                nameProduct = batchProduct;
+            else if (nameMatches.Count > 1)
             {
-                product = await _dbContext.Products.FirstOrDefaultAsync(
-                    item => item.ProfileId == profileId &&
-                            item.Barcode == globalProduct.Barcode,
-                    cancellationToken);
+                await transaction.RollbackAsync(CancellationToken.None);
+                return Conflict(new { message = "Multiple inventory products have this name. Select the intended product from Stocks before adding it to a bill." });
             }
 
-            if (product is null && string.IsNullOrWhiteSpace(globalProduct.Barcode))
-            {
-                // A pharmacist may already have created this product manually.
-                // Reuse it instead of creating a duplicate when a catalogue record
-                // is selected later. Match name + manufacturer + strength + pack.
-                var productName = globalProduct.ProductName.ToLowerInvariant();
-                var manufacturer = globalProduct.Manufacturer ?? string.Empty;
-                var strength = globalProduct.Strength ?? string.Empty;
-                var packSize = globalProduct.PackSize ?? string.Empty;
+            var candidates = catalogueMatches
+                .Concat(barcodeMatches)
+                .Concat(nameProduct is null ? Array.Empty<Product>() : new[] { nameProduct })
+                .Concat(batchProduct is null ? Array.Empty<Product>() : new[] { batchProduct })
+                .GroupBy(item => item.ProductId)
+                .Select(group => group.First())
+                .ToList();
 
-                product = await _dbContext.Products.FirstOrDefaultAsync(
-                    item => item.ProfileId == profileId &&
-                            item.ProductName.ToLower() == productName &&
-                            (item.Manufacturer ?? string.Empty) == manufacturer &&
-                            (item.Strength ?? string.Empty) == strength &&
-                            (item.PackSize ?? string.Empty) == packSize,
-                    cancellationToken);
+            if (candidates.Count > 1)
+            {
+                await transaction.RollbackAsync(CancellationToken.None);
+                return Conflict(new { message = "The catalogue item, product name and batch number match different inventory products. Verify the product details before billing." });
             }
 
-            if (product is not null &&
-                globalProduct.CatalogId.HasValue &&
-                !product.CatalogId.HasValue)
-            {
-                var catalogAlreadyLinked = await _dbContext.Products.AnyAsync(
-                    item => item.ProfileId == profileId &&
-                            item.CatalogId == globalProduct.CatalogId.Value &&
-                            item.ProductId != product.ProductId,
-                    cancellationToken);
-
-                if (!catalogAlreadyLinked)
-                    product.CatalogId = globalProduct.CatalogId.Value;
-            }
-
+            var product = candidates.SingleOrDefault();
             if (product is null)
             {
                 product = new Product
@@ -318,8 +329,8 @@ public sealed class BillingController : Controller
                     IsPrescriptionRequired = globalProduct.IsPrescriptionRequired,
                     IsActive = true,
                     ReorderLevel = 0m,
-                    CreatedAt = DateTime.UtcNow,
-                    UpdatedAt = DateTime.UtcNow
+                    CreatedAt = now,
+                    UpdatedAt = now
                 };
 
                 _dbContext.Products.Add(product);
@@ -328,10 +339,11 @@ public sealed class BillingController : Controller
             else
             {
                 product.IsActive = true;
-                product.UpdatedAt = DateTime.UtcNow;
+                product.UpdatedAt = now;
+                if (!product.CatalogId.HasValue && globalProduct.CatalogId.HasValue &&
+                    !profileProducts.Any(item => item.CatalogId == globalProduct.CatalogId.Value))
+                    product.CatalogId = globalProduct.CatalogId.Value;
 
-                // Preserve pharmacy-maintained details. Fill only fields that are
-                // currently blank, and never overwrite a GST rate already in use.
                 product.GenericName ??= globalProduct.GenericName;
                 product.BrandName ??= globalProduct.BrandName;
                 product.DosageForm ??= globalProduct.DosageForm;
@@ -355,33 +367,39 @@ public sealed class BillingController : Controller
                 });
             }
 
-            var existingBatch = await _dbContext.ProductBatches.FirstOrDefaultAsync(
-                batch => batch.ProductId == product.ProductId &&
-                         batch.BatchNumber.ToLower() == batchNumber.ToLower(),
-                cancellationToken);
+            var existingBatch = batchMatches
+                .OrderByDescending(batch => batch.UpdatedAt)
+                .FirstOrDefault();
+            if (existingBatch is not null && existingBatch.IsQuarantined)
+            {
+                await transaction.RollbackAsync(CancellationToken.None);
+                return Conflict(new
+                {
+                    message = "This batch is quarantined and cannot be sold. Review it in Inventory before billing."
+                });
+            }
+
+            // This screen asks for the physical shelf count, so it is a replacement
+            // count, not an increment. A receipt for the same medicine retires other
+            // previous batches before the current receipt is applied.
+            var previousStockBatches = await _dbContext.ProductBatches
+                .Where(batch =>
+                    batch.ProductId == product.ProductId &&
+                    batch.IsActive &&
+                    !batch.IsQuarantined &&
+                    batch.QuantityOnHand > 0)
+                .ToListAsync(cancellationToken);
+
+            foreach (var previousBatch in previousStockBatches)
+            {
+                previousBatch.QuantityOnHand = 0m;
+                previousBatch.UpdatedAt = now;
+            }
 
             if (existingBatch is not null)
             {
-                if (existingBatch.IsQuarantined)
-                {
-                    await transaction.RollbackAsync(CancellationToken.None);
-                    return Conflict(new
-                    {
-                        message = "This batch is quarantined and cannot be sold. Review it in Inventory before billing."
-                    });
-                }
-
-                if (existingBatch.ExpiryDate != request.ExpiryDate)
-                {
-                    await transaction.RollbackAsync(CancellationToken.None);
-                    return Conflict(new
-                    {
-                        message = "This batch number already exists with a different expiry date. Check the batch details in Inventory."
-                    });
-                }
-
-                // AvailableQuantity is the user's physical shelf count, not an
-                // incremental receipt. Reconcile the stored count to that number.
+                existingBatch.BatchNumber = batchNumber;
+                existingBatch.ExpiryDate = request.ExpiryDate;
                 existingBatch.QuantityOnHand = decimal.Round(
                     request.AvailableQuantity,
                     2,
@@ -398,7 +416,7 @@ public sealed class BillingController : Controller
                         MidpointRounding.AwayFromZero);
                 }
                 existingBatch.IsActive = true;
-                existingBatch.UpdatedAt = DateTime.UtcNow;
+                existingBatch.UpdatedAt = now;
             }
             else
             {
@@ -421,8 +439,8 @@ public sealed class BillingController : Controller
                         MidpointRounding.AwayFromZero),
                     IsQuarantined = false,
                     IsActive = true,
-                    CreatedAt = DateTime.UtcNow,
-                    UpdatedAt = DateTime.UtcNow
+                    CreatedAt = now,
+                    UpdatedAt = now
                 };
 
                 _dbContext.ProductBatches.Add(existingBatch);
