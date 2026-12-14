@@ -240,7 +240,10 @@ public sealed class InventoryController : Controller
         if (!TryGetProfileId(out var profileId))
             return Unauthorized();
 
-        if (model.ExistingProductId.HasValue && (model.CatalogId.HasValue || !string.IsNullOrWhiteSpace(model.ExternalSource) || !string.IsNullOrWhiteSpace(model.ExternalId)))
+        if (model.ExistingProductId.HasValue &&
+            (model.CatalogId.HasValue ||
+             !string.IsNullOrWhiteSpace(model.ExternalSource) ||
+             !string.IsNullOrWhiteSpace(model.ExternalId)))
             return BadRequest();
 
         var hasGlobalSelection =
@@ -249,11 +252,11 @@ public sealed class InventoryController : Controller
             !string.IsNullOrWhiteSpace(model.ExternalId);
 
         if (hasGlobalSelection &&
-            (!string.IsNullOrWhiteSpace(model.ExternalSource) != !string.IsNullOrWhiteSpace(model.ExternalId)))
+            (!string.IsNullOrWhiteSpace(model.ExternalSource) !=
+             !string.IsNullOrWhiteSpace(model.ExternalId)))
             return BadRequest();
 
         GlobalProductSearchResult? globalProduct = null;
-
         if (hasGlobalSelection)
         {
             if (string.IsNullOrWhiteSpace(model.ExternalSource) ||
@@ -279,9 +282,7 @@ public sealed class InventoryController : Controller
         if (model.ExpiryDate == default)
             model.ExpiryDate = GetIndiaToday().AddYears(2);
 
-        var today = GetIndiaToday();
-
-        if (model.ExpiryDate < today)
+        if (model.ExpiryDate < GetIndiaToday())
             ModelState.AddModelError(nameof(model.ExpiryDate), "Expiry cannot be earlier than today.");
 
         if (model.Quantity <= 0 || model.Quantity > 999_999_999m)
@@ -290,8 +291,9 @@ public sealed class InventoryController : Controller
         if (model.Mrp <= 0 || model.Mrp > 999_999_999m)
             ModelState.AddModelError(nameof(model.Mrp), "Enter a valid MRP.");
 
-        // Batch number is optional. Normalize provided values while preserving the
-        // model validation error if the submitted value exceeds the supported length.
+        if (model.PurchaseUnitPrice is < 0m or > 999_999_999m)
+            ModelState.AddModelError(nameof(model.PurchaseUnitPrice), "Enter a valid purchase price.");
+
         model.BatchNumber = NormalizeNullableText(model.BatchNumber, 100);
 
         if (!ModelState.IsValid)
@@ -301,155 +303,241 @@ public sealed class InventoryController : Controller
 
         try
         {
-            Product? product;
+            var now = DateTime.UtcNow;
+            var productNameKey = NormalizeProductKey(model.ProductName);
+            var nameMatches = await _dbContext.Products
+                .Where(p => p.ProfileId == profileId)
+                .OrderBy(p => p.ProductId)
+                .ToListAsync(cancellationToken);
+            nameMatches = nameMatches
+                .Where(p => NormalizeProductKey(p.ProductName) == productNameKey)
+                .ToList();
 
-        if (model.ExistingProductId.HasValue)
-        {
-            product = await _dbContext.Products
-                .FirstOrDefaultAsync(
-                    p => p.ProductId == model.ExistingProductId.Value &&
-                         p.ProfileId == profileId,
-                    cancellationToken);
-
-            if (product is null)
-                return NotFound();
-
-            product.IsActive = true;
-            product.UpdatedAt = DateTime.UtcNow;
-        }
-        else if (globalProduct is not null)
-        {
-            if (globalProduct.CatalogId.HasValue)
+            List<ProductBatch> batchMatches = [];
+            if (!string.IsNullOrWhiteSpace(model.BatchNumber))
             {
-                product = await _dbContext.Products
-                    .FirstOrDefaultAsync(
-                        p => p.ProfileId == profileId &&
-                             p.CatalogId == globalProduct.CatalogId,
-                        cancellationToken);
-            }
-            else if (!string.IsNullOrWhiteSpace(globalProduct.Barcode))
-            {
-                product = await _dbContext.Products
-                    .FirstOrDefaultAsync(
-                        p => p.ProfileId == profileId &&
-                             p.Barcode == globalProduct.Barcode,
-                        cancellationToken);
-            }
-            else
-            {
-                product = await _dbContext.Products
-                    .FirstOrDefaultAsync(
-                        p => p.ProfileId == profileId &&
-                             p.ProductName.ToLower() == globalProduct.ProductName.ToLower(),
-                        cancellationToken);
+                var normalizedBatch = model.BatchNumber.Trim().ToUpperInvariant();
+                batchMatches = await _dbContext.ProductBatches
+                    .Include(batch => batch.Product)
+                    .Where(batch =>
+                        batch.Product.ProfileId == profileId &&
+                        batch.BatchNumber.Trim().ToUpper() == normalizedBatch)
+                    .OrderBy(batch => batch.BatchId)
+                    .ToListAsync(cancellationToken);
             }
 
-            if (product is null)
-            {
-                product = new Product
-                {
-                    ProfileId = profileId,
-                    CatalogId = globalProduct.CatalogId,
-                    ProductName = globalProduct.ProductName,
-                    GenericName = globalProduct.GenericName,
-                    BrandName = globalProduct.BrandName,
-                    DosageForm = globalProduct.DosageForm,
-                    Strength = globalProduct.Strength,
-                    PackSize = globalProduct.PackSize,
-                    Barcode = globalProduct.Barcode,
-                    Manufacturer = globalProduct.Manufacturer,
-                    HsnCode = globalProduct.HsnCode,
-                    GstRate = globalProduct.GstRate,
-                    IsPrescriptionRequired = globalProduct.IsPrescriptionRequired,
-                    IsActive = true,
-                    ReorderLevel = 0,
-                    CreatedAt = DateTime.UtcNow,
-                    UpdatedAt = DateTime.UtcNow
-                };
+            var batchProductIds = batchMatches
+                .Select(batch => batch.ProductId)
+                .Distinct()
+                .ToList();
 
-                _dbContext.Products.Add(product);
-                await _dbContext.SaveChangesAsync(cancellationToken);
-            }
-            else
-            {
-                product.IsActive = true;
-                product.UpdatedAt = DateTime.UtcNow;
-            }
-        }
-        else
-        {
-            product = await _dbContext.Products
-                .FirstOrDefaultAsync(
-                    p => p.ProfileId == profileId &&
-                         p.ProductName.ToLower() == model.ProductName.ToLower(),
-                    cancellationToken);
-
-            if (product is null)
-            {
-                product = new Product
-                {
-                    ProfileId = profileId,
-                    ProductName = model.ProductName,
-                    IsActive = true,
-                    ReorderLevel = 0,
-                    IsPrescriptionRequired = false,
-                    CreatedAt = DateTime.UtcNow,
-                    UpdatedAt = DateTime.UtcNow
-                };
-
-                _dbContext.Products.Add(product);
-                await _dbContext.SaveChangesAsync(cancellationToken);
-            }
-            else
-            {
-                product.IsActive = true;
-                product.UpdatedAt = DateTime.UtcNow;
-            }
-        }
-
-        var suppliedBatchNumber = model.BatchNumber;
-        if (!string.IsNullOrWhiteSpace(suppliedBatchNumber))
-        {
-            var duplicateBatchNumber = await _dbContext.ProductBatches
-                .AsNoTracking()
-                .AnyAsync(
-                    batch => batch.ProductId == product.ProductId &&
-                             batch.BatchNumber.ToLower() == suppliedBatchNumber.ToLower(),
-                    cancellationToken);
-
-            if (duplicateBatchNumber)
+            if (batchProductIds.Count > 1)
             {
                 await transaction.RollbackAsync(CancellationToken.None);
-                ModelState.AddModelError(
-                    nameof(model.BatchNumber),
-                    "This batch number already exists for this product.");
+                ModelState.AddModelError(nameof(model.BatchNumber),
+                    "This batch number belongs to multiple products. Verify the batch number before adding stock.");
                 return View(model);
             }
-        }
 
-        var batchNumber = suppliedBatchNumber
-            ?? $"MANUAL-{DateTime.UtcNow:yyyyMMddHHmmss}-{Guid.NewGuid():N}"[..26];
+            if (batchMatches.Count > 1)
+            {
+                await transaction.RollbackAsync(CancellationToken.None);
+                ModelState.AddModelError(nameof(model.BatchNumber),
+                    "Duplicate records already exist for this batch number. Review the product batches before adding stock.");
+                return View(model);
+            }
 
-        var batch = new ProductBatch
-        {
-            ProductId = product.ProductId,
-            BatchNumber = batchNumber,
-            ExpiryDate = model.ExpiryDate,
-            QuantityOnHand = decimal.Round(model.Quantity, 2, MidpointRounding.AwayFromZero),
-            PurchaseUnitPrice = 0m,
-            SellingUnitPrice = decimal.Round(model.Mrp, 2, MidpointRounding.AwayFromZero),
-            IsQuarantined = false,
-            IsActive = true,
-            CreatedAt = DateTime.UtcNow,
-            UpdatedAt = DateTime.UtcNow
-        };
+            Product? explicitProduct = null;
+            if (model.ExistingProductId.HasValue)
+            {
+                explicitProduct = await _dbContext.Products
+                    .FirstOrDefaultAsync(p =>
+                        p.ProductId == model.ExistingProductId.Value &&
+                        p.ProfileId == profileId,
+                        cancellationToken);
 
-        _dbContext.ProductBatches.Add(batch);
-        await _dbContext.SaveChangesAsync(cancellationToken);
-        await transaction.CommitAsync(cancellationToken);
+                if (explicitProduct is null)
+                    return NotFound();
+            }
 
-        TempData["InventoryMessage"] = "Item added to inventory successfully.";
-        return RedirectToAction(nameof(Index));
+            Product? catalogueProduct = null;
+            if (globalProduct?.CatalogId is long catalogId)
+            {
+                var matches = nameMatches.Count == 0
+                    ? await _dbContext.Products
+                        .Where(p => p.ProfileId == profileId && p.CatalogId == catalogId)
+                        .ToListAsync(cancellationToken)
+                    : nameMatches.Where(p => p.CatalogId == catalogId).ToList();
+                if (matches.Count > 1)
+                {
+                    await transaction.RollbackAsync(CancellationToken.None);
+                    ModelState.AddModelError(string.Empty, "Multiple products are linked to this catalogue item. Select the existing product from Stocks.");
+                    return View(model);
+                }
+                catalogueProduct = matches.SingleOrDefault();
+            }
+
+            Product? barcodeProduct = null;
+            if (globalProduct is not null && !string.IsNullOrWhiteSpace(globalProduct.Barcode))
+            {
+                var barcode = globalProduct.Barcode.Trim();
+                var matches = await _dbContext.Products
+                    .Where(p => p.ProfileId == profileId && p.Barcode != null)
+                    .ToListAsync(cancellationToken);
+                var found = matches.Where(p => string.Equals(
+                    p.Barcode?.Trim(), barcode, StringComparison.OrdinalIgnoreCase)).ToList();
+                if (found.Count > 1)
+                {
+                    await transaction.RollbackAsync(CancellationToken.None);
+                    ModelState.AddModelError(string.Empty, "Multiple products use this barcode. Select the intended product from Stocks.");
+                    return View(model);
+                }
+                barcodeProduct = found.SingleOrDefault();
+            }
+
+            var batchProduct = batchMatches.SingleOrDefault()?.Product;
+            Product? nameProduct = null;
+            if (nameMatches.Count == 1)
+                nameProduct = nameMatches[0];
+            else if (nameMatches.Count > 1 && batchProduct is not null &&
+                     nameMatches.Any(product => product.ProductId == batchProduct.ProductId))
+                nameProduct = batchProduct;
+            else if (nameMatches.Count > 1)
+            {
+                await transaction.RollbackAsync(CancellationToken.None);
+                ModelState.AddModelError(nameof(model.ProductName),
+                    "Multiple inventory products have this name. Open the correct product from Stocks and add stock there.");
+                return View(model);
+            }
+
+            var identityCandidates = new[]
+                { explicitProduct, catalogueProduct, barcodeProduct, nameProduct, batchProduct }
+                .Where(product => product is not null)
+                .Cast<Product>()
+                .GroupBy(product => product.ProductId)
+                .Select(group => group.First())
+                .ToList();
+
+            if (identityCandidates.Count > 1)
+            {
+                await transaction.RollbackAsync(CancellationToken.None);
+                ModelState.AddModelError(string.Empty,
+                    "The product name, catalogue identity or batch number point to different inventory products. Verify the product and batch details before saving.");
+                return View(model);
+            }
+
+            var product = identityCandidates.SingleOrDefault();
+            if (product is null)
+            {
+                product = new Product
+                {
+                    ProfileId = profileId,
+                    CatalogId = globalProduct?.CatalogId,
+                    ProductName = globalProduct?.ProductName ?? model.ProductName,
+                    GenericName = globalProduct?.GenericName,
+                    BrandName = globalProduct?.BrandName,
+                    DosageForm = globalProduct?.DosageForm,
+                    Strength = globalProduct?.Strength,
+                    PackSize = globalProduct?.PackSize,
+                    Barcode = globalProduct?.Barcode,
+                    Manufacturer = globalProduct?.Manufacturer,
+                    HsnCode = globalProduct?.HsnCode,
+                    GstRate = globalProduct?.GstRate,
+                    IsPrescriptionRequired = globalProduct?.IsPrescriptionRequired ?? false,
+                    IsActive = true,
+                    ReorderLevel = 0m,
+                    CreatedAt = now,
+                    UpdatedAt = now
+                };
+                _dbContext.Products.Add(product);
+                await _dbContext.SaveChangesAsync(cancellationToken);
+            }
+            else
+            {
+                product.IsActive = true;
+                product.UpdatedAt = now;
+
+                // Keep pharmacy-entered data intact; fill only missing catalogue metadata.
+                if (globalProduct is not null)
+                {
+                    product.CatalogId ??= globalProduct.CatalogId;
+                    product.GenericName ??= globalProduct.GenericName;
+                    product.BrandName ??= globalProduct.BrandName;
+                    product.DosageForm ??= globalProduct.DosageForm;
+                    product.Strength ??= globalProduct.Strength;
+                    product.PackSize ??= globalProduct.PackSize;
+                    product.Barcode ??= globalProduct.Barcode;
+                    product.Manufacturer ??= globalProduct.Manufacturer;
+                    product.HsnCode ??= globalProduct.HsnCode;
+                    product.GstRate ??= globalProduct.GstRate;
+                }
+            }
+
+            var existingBatch = batchMatches.SingleOrDefault();
+            if (existingBatch is not null && existingBatch.IsQuarantined)
+            {
+                await transaction.RollbackAsync(CancellationToken.None);
+                ModelState.AddModelError(nameof(model.BatchNumber),
+                    "This batch is quarantined and cannot receive new stock.");
+                return View(model);
+            }
+
+            // A new receipt for this medicine means its previous on-hand stock is no
+            // longer available. Keep the old batch records for traceability, but mark
+            // their quantity as zero. The incoming receipt below becomes current stock.
+            var previousStockBatches = await _dbContext.ProductBatches
+                .Where(batch =>
+                    batch.ProductId == product.ProductId &&
+                    batch.IsActive &&
+                    !batch.IsQuarantined &&
+                    batch.QuantityOnHand > 0)
+                .ToListAsync(cancellationToken);
+
+            foreach (var previousBatch in previousStockBatches)
+            {
+                previousBatch.QuantityOnHand = 0m;
+                previousBatch.UpdatedAt = now;
+            }
+
+            var batchNumber = model.BatchNumber ??
+                $"MANUAL-{now:yyyyMMddHHmmss}-{Guid.NewGuid():N}"[..26];
+
+            if (existingBatch is null)
+            {
+                existingBatch = new ProductBatch
+                {
+                    ProductId = product.ProductId,
+                    BatchNumber = batchNumber,
+                    ExpiryDate = model.ExpiryDate,
+                    QuantityOnHand = decimal.Round(model.Quantity, 2, MidpointRounding.AwayFromZero),
+                    PurchaseUnitPrice = decimal.Round(model.PurchaseUnitPrice ?? 0m, 2, MidpointRounding.AwayFromZero),
+                    SellingUnitPrice = decimal.Round(model.Mrp, 2, MidpointRounding.AwayFromZero),
+                    IsQuarantined = false,
+                    IsActive = true,
+                    CreatedAt = now,
+                    UpdatedAt = now
+                };
+                _dbContext.ProductBatches.Add(existingBatch);
+            }
+            else
+            {
+                // Batch number is the batch identity. If its expiry or prices changed,
+                // replace those details along with the incoming physical quantity.
+                existingBatch.BatchNumber = batchNumber;
+                existingBatch.ExpiryDate = model.ExpiryDate;
+                existingBatch.QuantityOnHand = decimal.Round(model.Quantity, 2, MidpointRounding.AwayFromZero);
+                if (model.PurchaseUnitPrice.HasValue)
+                    existingBatch.PurchaseUnitPrice = decimal.Round(model.PurchaseUnitPrice.Value, 2, MidpointRounding.AwayFromZero);
+                existingBatch.SellingUnitPrice = decimal.Round(model.Mrp, 2, MidpointRounding.AwayFromZero);
+                existingBatch.IsActive = true;
+                existingBatch.UpdatedAt = now;
+            }
+
+            await _dbContext.SaveChangesAsync(cancellationToken);
+            await transaction.CommitAsync(cancellationToken);
+
+            TempData["InventoryMessage"] = "Stock updated. Previous on-hand stock for this product was marked as sold out and the new stock details were saved.";
+            return RedirectToAction(nameof(Index));
         }
         catch (Exception ex)
         {
