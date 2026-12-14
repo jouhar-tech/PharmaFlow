@@ -471,6 +471,7 @@ public sealed class InventoryController : Controller
             }
 
             var existingBatch = batchMatches
+                .Where(batch => batch.ProductId == product.ProductId)
                 .OrderByDescending(batch => batch.UpdatedAt)
                 .FirstOrDefault();
             if (existingBatch is not null && existingBatch.IsQuarantined)
