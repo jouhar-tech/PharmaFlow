@@ -813,9 +813,7 @@ public sealed class InvoiceCaptureController : Controller
         }
 
         var existingProducts = await _dbContext.Products
-            .Where(product =>
-                product.ProfileId == profileId &&
-                product.IsActive)
+            .Where(product => product.ProfileId == profileId)
             .OrderBy(product => product.ProductId)
             .ToListAsync(cancellationToken);
 
@@ -823,79 +821,145 @@ public sealed class InvoiceCaptureController : Controller
             .GroupBy(product => NormalizeKey(product.ProductName))
             .ToDictionary(group => group.Key, group => group.ToList(), StringComparer.OrdinalIgnoreCase);
 
-        var resolvedProducts = new Dictionary<string, Product>(StringComparer.OrdinalIgnoreCase);
+        var requestedBatchKeys = postedItems
+            .Select(item => NormalizeKey(item.BatchNumber))
+            .Where(key => !string.IsNullOrWhiteSpace(key))
+            .Distinct(StringComparer.OrdinalIgnoreCase)
+            .ToList();
+
+        // Batch number is a second identity key. Resolve it across this pharmacy's
+        // inventory so an OCR name variation does not create a duplicate product.
+        var existingBatches = requestedBatchKeys.Count == 0
+            ? new List<ProductBatch>()
+            : await _dbContext.ProductBatches
+                .Include(batch => batch.Product)
+                .Where(batch =>
+                    batch.Product.ProfileId == profileId &&
+                    requestedBatchKeys.Contains(batch.BatchNumber.Trim().ToUpper()))
+                .ToListAsync(cancellationToken);
+
+        var batchesByNumber = existingBatches
+            .GroupBy(batch => NormalizeKey(batch.BatchNumber))
+            .ToDictionary(group => group.Key, group => group.ToList(), StringComparer.OrdinalIgnoreCase);
+
         var newProducts = new Dictionary<string, Product>(StringComparer.OrdinalIgnoreCase);
         var rowProducts = new Dictionary<InvoiceReviewItemViewModel, Product>();
 
         foreach (var item in postedItems)
         {
             var productKey = NormalizeKey(item.ProductName);
+            var batchKey = NormalizeKey(item.BatchNumber);
+            var nameMatches = productGroups.TryGetValue(productKey, out var namedProducts)
+                ? namedProducts
+                : new List<Product>();
+            var batchMatches = batchesByNumber.TryGetValue(batchKey, out var matchedBatches)
+                ? matchedBatches
+                : new List<ProductBatch>();
+            var batchProducts = batchMatches
+                .Select(batch => batch.Product)
+                .GroupBy(product => product.ProductId)
+                .Select(group => group.First())
+                .ToList();
+            Product? nameProduct = null;
 
-            if (productGroups.TryGetValue(productKey, out var matches))
+            if (nameMatches.Count == 1)
             {
-                if (matches.Count > 1)
+                nameProduct = nameMatches[0];
+            }
+            else if (nameMatches.Count > 1 && batchProducts.Count == 1 &&
+                     nameMatches.Any(product => product.ProductId == batchProducts[0].ProductId))
+            {
+                nameProduct = batchProducts[0];
+            }
+            else if (nameMatches.Count > 1)
+            {
+                validationErrors[item.ImportItemId] =
+                    "Multiple inventory products have this name. Match the correct batch number or clean the duplicate product records first.";
+                continue;
+            }
+
+            Product? batchProduct;
+            if (batchProducts.Count > 1)
+            {
+                if (nameProduct is null ||
+                    !batchProducts.Any(product => product.ProductId == nameProduct.ProductId))
                 {
                     validationErrors[item.ImportItemId] =
-                        "Multiple active products have this name. Clean the product master first.";
+                        "This batch number belongs to more than one product. The medicine name does not identify one of those products.";
                     continue;
                 }
 
-                resolvedProducts[productKey] = matches[0];
+                batchProduct = nameProduct;
+                batchMatches = batchMatches
+                    .Where(batch => batch.ProductId == nameProduct.ProductId)
+                    .ToList();
             }
-            else if (!newProducts.TryGetValue(productKey, out var newProduct))
+            else
             {
-                newProduct = new Product
-                {
-                    ProfileId = profileId,
-                    ProductName = item.ProductName.Trim(),
-                    ReorderLevel = 0m,
-                    IsPrescriptionRequired = false,
-                    IsActive = true,
-                    CreatedAt = DateTime.UtcNow,
-                    UpdatedAt = DateTime.UtcNow
-                };
-
-                newProducts[productKey] = newProduct;
-                resolvedProducts[productKey] = newProduct;
+                batchProduct = batchProducts.SingleOrDefault();
             }
 
-            rowProducts[item] = resolvedProducts[productKey];
+            if (nameProduct is not null && batchProduct is not null &&
+                nameProduct.ProductId != batchProduct.ProductId)
+            {
+                validationErrors[item.ImportItemId] =
+                    "The product name and batch number match different inventory products. Verify this invoice row before saving.";
+                continue;
+            }
+
+            Product? product = nameProduct ?? batchProduct;
+
+            if (product is null)
+            {
+                if (!newProducts.TryGetValue(productKey, out product))
+                {
+                    product = new Product
+                    {
+                        ProfileId = profileId,
+                        ProductName = item.ProductName.Trim(),
+                        ReorderLevel = 0m,
+                        IsPrescriptionRequired = false,
+                        IsActive = true,
+                        CreatedAt = DateTime.UtcNow,
+                        UpdatedAt = DateTime.UtcNow
+                    };
+                    newProducts[productKey] = product;
+                }
+            }
+
+            product.IsActive = true;
+            rowProducts[item] = product;
         }
 
         if (validationErrors.Count > 0)
         {
             ApplyValidationErrors(model, validationErrors);
-            model.ErrorMessage = "Some product names need attention before stock can be saved.";
+            model.ErrorMessage = "Some product names or batch numbers match multiple inventory records. No changes were saved.";
             return View("Review", model);
         }
 
-        var existingProductIds = resolvedProducts.Values
+        var existingProductIds = rowProducts.Values
             .Where(product => product.ProductId > 0)
             .Select(product => product.ProductId)
             .Distinct()
             .ToList();
 
-        var requestedBatchKeys = postedItems
-            .Select(item => NormalizeKey(item.BatchNumber))
-            .Distinct(StringComparer.OrdinalIgnoreCase)
-            .ToList();
-
-        var existingBatches = existingProductIds.Count == 0 || requestedBatchKeys.Count == 0
-            ? new List<ProductBatch>()
-            : await _dbContext.ProductBatches
-                .Where(batch =>
-                    existingProductIds.Contains(batch.ProductId) &&
-                    requestedBatchKeys.Contains(batch.BatchNumber.ToUpper()))
-                .ToListAsync(cancellationToken);
-
         var batchLookup = existingBatches
-            .GroupBy(batch => BatchKey(batch.ProductId, batch.BatchNumber, batch.ExpiryDate))
+            .Where(batch => existingProductIds.Contains(batch.ProductId))
+            .OrderByDescending(batch => batch.UpdatedAt)
+            .GroupBy(batch => BatchKey(batch.ProductId, batch.BatchNumber))
             .ToDictionary(group => group.Key, group => group.First(), StringComparer.OrdinalIgnoreCase);
 
         var aggregateRows = new List<AggregatedStockRow>();
-
         foreach (var group in postedItems.GroupBy(
-                     item => $"{NormalizeKey(item.ProductName)}\u001F{NormalizeKey(item.BatchNumber)}\u001F{item.ExpiryDate!.Value.ToString("yyyyMMdd", CultureInfo.InvariantCulture)}",
+                     item =>
+                     {
+                         var product = rowProducts[item];
+                         var productIdentity = product.ProductId > 0
+                             ? product.ProductId.ToString(CultureInfo.InvariantCulture)
+                             : "new:" + NormalizeKey(product.ProductName);
+                         return $"{productIdentity}\u001F{NormalizeKey(item.BatchNumber)}\u001F{item.ExpiryDate!.Value.ToString("yyyyMMdd", CultureInfo.InvariantCulture)}";
+                     },
                      StringComparer.OrdinalIgnoreCase))
         {
             var rows = group.ToList();
@@ -919,35 +983,47 @@ public sealed class InvoiceCaptureController : Controller
                 rows));
         }
 
+        foreach (var sameBatchRows in aggregateRows.GroupBy(
+                     row => $"{(row.Product.ProductId > 0 ? row.Product.ProductId.ToString(CultureInfo.InvariantCulture) : "new:" + NormalizeKey(row.Product.ProductName))}\\u001F{NormalizeKey(row.BatchNumber)}",
+                     StringComparer.OrdinalIgnoreCase))
+        {
+            if (sameBatchRows.Select(row => row.ExpiryDate).Distinct().Count() > 1)
+            {
+                foreach (var row in sameBatchRows)
+                foreach (var item in row.SourceItems)
+                    validationErrors[item.ImportItemId] =
+                        "The same batch number has more than one expiry date in this invoice. Correct the expiry before saving.";
+            }
+        }
+
+        if (validationErrors.Count > 0)
+        {
+            ApplyValidationErrors(model, validationErrors);
+            model.ErrorMessage = "The same batch number has conflicting expiry dates. No changes were saved.";
+            return View("Review", model);
+        }
+
         foreach (var row in aggregateRows)
         {
             if (validationErrors.Count > 0)
                 break;
 
+            if (row.Quantity <= 0m || row.Quantity > 999_999_999m)
+            {
+                foreach (var item in row.SourceItems)
+                    validationErrors[item.ImportItemId] = "The incoming stock quantity is too large or invalid.";
+                continue;
+            }
+
             if (row.Product.ProductId <= 0)
                 continue;
 
-            var key = BatchKey(row.Product.ProductId, row.BatchNumber, row.ExpiryDate);
-            if (!batchLookup.TryGetValue(key, out var existingBatch))
-                continue;
-
-            if (!existingBatch.IsActive)
-            {
-                foreach (var item in row.SourceItems)
-                    validationErrors[item.ImportItemId] =
-                        "This batch already exists but is inactive. Reactivate it or use a different batch number.";
-            }
-            else if (existingBatch.IsQuarantined)
+            var key = BatchKey(row.Product.ProductId, row.BatchNumber);
+            if (batchLookup.TryGetValue(key, out var existingBatch) && existingBatch.IsQuarantined)
             {
                 foreach (var item in row.SourceItems)
                     validationErrors[item.ImportItemId] =
                         "This batch is quarantined and cannot receive new stock.";
-            }
-            else if (existingBatch.QuantityOnHand + row.Quantity > 999_999_999m)
-            {
-                foreach (var item in row.SourceItems)
-                    validationErrors[item.ImportItemId] =
-                        "The resulting stock quantity is too large.";
             }
         }
 
@@ -967,17 +1043,44 @@ public sealed class InvoiceCaptureController : Controller
 
             await _dbContext.SaveChangesAsync(cancellationToken);
 
+            var now = DateTime.UtcNow;
+            var incomingProductIds = rowProducts.Values
+                .Select(product => product.ProductId)
+                .Where(productId => productId > 0)
+                .Distinct()
+                .ToList();
+
+            // A new receipt is treated as movement for the medicine. Retire all
+            // previous usable on-hand quantities for each product, then apply every
+            // batch contained in this invoice. Old batches remain for traceability.
+            var previousStockBatches = incomingProductIds.Count == 0
+                ? new List<ProductBatch>()
+                : await _dbContext.ProductBatches
+                    .Where(batch =>
+                        incomingProductIds.Contains(batch.ProductId) &&
+                        batch.IsActive &&
+                        !batch.IsQuarantined &&
+                        batch.QuantityOnHand > 0)
+                    .ToListAsync(cancellationToken);
+
+            foreach (var previousBatch in previousStockBatches)
+            {
+                previousBatch.QuantityOnHand = 0m;
+                previousBatch.UpdatedAt = now;
+            }
+
             var newBatchLookup = new Dictionary<string, ProductBatch>(StringComparer.OrdinalIgnoreCase);
 
             foreach (var row in aggregateRows)
             {
-                var key = BatchKey(row.Product.ProductId, row.BatchNumber, row.ExpiryDate);
+                var key = BatchKey(row.Product.ProductId, row.BatchNumber);
 
                 if (batchLookup.TryGetValue(key, out var existingBatch))
                 {
-                    existingBatch.QuantityOnHand += row.Quantity;
+                    existingBatch.BatchNumber = row.BatchNumber;
+                    existingBatch.ExpiryDate = row.ExpiryDate;
+                    existingBatch.QuantityOnHand = row.Quantity;
 
-                    // Only replace stored prices when a positive value is available.
                     if (row.PurchaseUnitPrice is > 0m)
                     {
                         existingBatch.PurchaseUnitPrice = decimal.Round(
@@ -994,10 +1097,11 @@ public sealed class InvoiceCaptureController : Controller
                             MidpointRounding.AwayFromZero);
                     }
 
-                    existingBatch.UpdatedAt = DateTime.UtcNow;
+                    existingBatch.IsActive = true;
+                    existingBatch.UpdatedAt = now;
                     newBatchLookup[key] = existingBatch;
                 }
-                else if (!newBatchLookup.ContainsKey(key))
+                else
                 {
                     var newBatch = new ProductBatch
                     {
@@ -1013,16 +1117,12 @@ public sealed class InvoiceCaptureController : Controller
                             : 0m,
                         IsQuarantined = false,
                         IsActive = true,
-                        CreatedAt = DateTime.UtcNow,
-                        UpdatedAt = DateTime.UtcNow
+                        CreatedAt = now,
+                        UpdatedAt = now
                     };
 
                     _dbContext.ProductBatches.Add(newBatch);
                     newBatchLookup[key] = newBatch;
-                }
-                else
-                {
-                    newBatchLookup[key].QuantityOnHand += row.Quantity;
                 }
             }
 
@@ -1116,20 +1216,10 @@ public sealed class InvoiceCaptureController : Controller
         InvoiceImport import,
         CancellationToken cancellationToken)
     {
-        var productNames = import.Items
-            .Select(item => NormalizeKey(item.ProductName))
-            .Where(key => !string.IsNullOrWhiteSpace(key))
-            .Distinct(StringComparer.OrdinalIgnoreCase)
-            .ToList();
-
-        var products = productNames.Count == 0
-            ? new List<Product>()
-            : await _dbContext.Products
-                .AsNoTracking()
-                .Where(product =>
-                    product.ProfileId == import.ProfileId &&
-                    product.IsActive)
-                .ToListAsync(cancellationToken);
+        var products = await _dbContext.Products
+            .AsNoTracking()
+            .Where(product => product.ProfileId == import.ProfileId)
+            .ToListAsync(cancellationToken);
 
         var productMap = products
             .GroupBy(product => NormalizeKey(product.ProductName))
@@ -1138,28 +1228,28 @@ public sealed class InvoiceCaptureController : Controller
                 group => group.ToList(),
                 StringComparer.OrdinalIgnoreCase);
 
-        var matchedProductIds = import.Items
-            .Select(item =>
-            {
-                var key = NormalizeKey(item.ProductName);
-                return productMap.TryGetValue(key, out var matches) && matches.Count == 1
-                    ? matches[0].ProductId
-                    : 0;
-            })
-            .Where(id => id > 0)
-            .Distinct()
+        var requestedBatchKeys = import.Items
+            .Select(item => NormalizeKey(item.BatchNumber))
+            .Where(key => !string.IsNullOrWhiteSpace(key))
+            .Distinct(StringComparer.OrdinalIgnoreCase)
             .ToList();
 
-        var batches = matchedProductIds.Count == 0
+        var batches = requestedBatchKeys.Count == 0
             ? new List<ProductBatch>()
             : await _dbContext.ProductBatches
                 .AsNoTracking()
-                .Where(batch => matchedProductIds.Contains(batch.ProductId))
+                .Include(batch => batch.Product)
+                .Where(batch =>
+                    batch.Product.ProfileId == import.ProfileId &&
+                    requestedBatchKeys.Contains(batch.BatchNumber.Trim().ToUpper()))
                 .ToListAsync(cancellationToken);
 
         var batchMap = batches
-            .GroupBy(batch => BatchKey(batch.ProductId, batch.BatchNumber, batch.ExpiryDate))
-            .ToDictionary(group => group.Key, group => group.First(), StringComparer.OrdinalIgnoreCase);
+            .GroupBy(batch => NormalizeKey(batch.BatchNumber))
+            .ToDictionary(
+                group => group.Key,
+                group => group.OrderByDescending(batch => batch.UpdatedAt).ToList(),
+                StringComparer.OrdinalIgnoreCase);
 
         var isSavedImport = string.Equals(
             import.Status,
@@ -1171,8 +1261,7 @@ public sealed class InvoiceCaptureController : Controller
             .Select(item =>
             {
                 // A saved invoice is a historical record. Do not recalculate its
-                // original validation as if it were an unsaved draft; doing so made
-                // the "Rows saved" summary show zero and could bring removed rows back.
+                // original validation as if it were an unsaved draft.
                 var validation = isSavedImport
                     ? (
                         Status: item.ValidationStatus,
@@ -1224,7 +1313,7 @@ public sealed class InvoiceCaptureController : Controller
     private static (string Status, string Message, long? ProductId, long? BatchId) GetReviewValidation(
         InvoiceImportItem item,
         IReadOnlyDictionary<string, List<Product>> productMap,
-        IReadOnlyDictionary<string, ProductBatch> batchMap)
+        IReadOnlyDictionary<string, List<ProductBatch>> batchMap)
     {
         if (string.IsNullOrWhiteSpace(item.ProductName) ||
             string.IsNullOrWhiteSpace(item.BatchNumber) ||
@@ -1235,29 +1324,83 @@ public sealed class InvoiceCaptureController : Controller
         }
 
         var productKey = NormalizeKey(item.ProductName);
-        if (!productMap.TryGetValue(productKey, out var products) || products.Count == 0)
+        var batchKey = NormalizeKey(item.BatchNumber);
+        var nameMatches = productMap.TryGetValue(productKey, out var namedProducts)
+            ? namedProducts
+            : new List<Product>();
+        var batchMatches = batchMap.TryGetValue(batchKey, out var matchedBatches)
+            ? matchedBatches
+            : new List<ProductBatch>();
+        var batchProducts = batchMatches
+            .Select(batch => batch.Product)
+            .GroupBy(product => product.ProductId)
+            .Select(group => group.First())
+            .ToList();
+        Product? nameProduct = null;
+
+        if (nameMatches.Count == 1)
         {
-            return ("ready", "New product will be created.", null, null);
+            nameProduct = nameMatches[0];
+        }
+        else if (nameMatches.Count > 1 && batchProducts.Count == 1 &&
+                 nameMatches.Any(candidate => candidate.ProductId == batchProducts[0].ProductId))
+        {
+            nameProduct = batchProducts[0];
+        }
+        else if (nameMatches.Count > 1)
+        {
+            return ("needs_review", "Multiple inventory products have this name. Verify the product or batch number.", null, null);
         }
 
-        if (products.Count > 1)
+        Product? batchProduct;
+        if (batchProducts.Count > 1)
         {
-            return ("needs_review", "Multiple active products have this name. Clean the product master first.", null, null);
+            if (nameProduct is null ||
+                !batchProducts.Any(candidate => candidate.ProductId == nameProduct.ProductId))
+            {
+                return ("needs_review", "This batch number belongs to more than one product. The medicine name does not identify one of those products.", null, null);
+            }
+
+            batchProduct = nameProduct;
+            batchMatches = batchMatches.Where(batch => batch.ProductId == nameProduct.ProductId).ToList();
+        }
+        else
+        {
+            batchProduct = batchProducts.SingleOrDefault();
         }
 
-        var product = products[0];
-        var batchKey = BatchKey(product.ProductId, item.BatchNumber, item.ExpiryDate!.Value);
+        if (nameProduct is not null && batchProduct is not null &&
+            nameProduct.ProductId != batchProduct.ProductId)
+        {
+            return ("needs_review", "The product name and batch number match different inventory products.", null, null);
+        }
 
-        if (!batchMap.TryGetValue(batchKey, out var batch))
-            return ("ready", "A separate stock batch will be created for this expiry date.", product.ProductId, null);
+        Product? product = nameProduct ?? batchProduct;
+        if (product is null)
+            return ("ready", "A new product and stock batch will be created.", null, null);
 
-        if (!batch.IsActive)
-            return ("needs_review", "This batch already exists but is inactive.", product.ProductId, batch.BatchId);
+        var existingBatch = batchMatches
+            .Where(batch => batch.ProductId == product.ProductId)
+            .OrderByDescending(batch => batch.UpdatedAt)
+            .FirstOrDefault();
 
-        if (batch.IsQuarantined)
-            return ("needs_review", "This batch is quarantined and cannot receive new stock.", product.ProductId, batch.BatchId);
+        if (existingBatch?.IsQuarantined == true)
+            return ("needs_review", "This batch is quarantined and cannot receive new stock.", product.ProductId, existingBatch.BatchId);
 
-        return ("ready", "Matching batch and expiry found. Quantity will be added to current stock.", product.ProductId, batch.BatchId);
+        if (existingBatch is not null)
+        {
+            return (
+                "ready",
+                "Matching product and batch number found. On-hand quantity, expiry and available prices will be replaced with the new receipt details.",
+                product.ProductId,
+                existingBatch.BatchId);
+        }
+
+        return (
+            "ready",
+            "Existing product found. Previous on-hand stock will be marked sold out and a new batch will be created for this expiry.",
+            product.ProductId,
+            null);
     }
 
     private static (bool IsValid, string Message) ValidateParsedItem(
@@ -1352,7 +1495,7 @@ public sealed class InvoiceCaptureController : Controller
         $"{productId}\u001F{NormalizeKey(batchNumber)}";
 
     private static string BatchKey(long productId, string batchNumber, DateOnly expiryDate) =>
-        $"{BatchKey(productId, batchNumber)}\u001F{expiryDate.ToString("yyyyMMdd", CultureInfo.InvariantCulture)}";
+        BatchKey(productId, batchNumber);
 
     private async Task CleanupExpiredDraftsAsync(
         long profileId,
