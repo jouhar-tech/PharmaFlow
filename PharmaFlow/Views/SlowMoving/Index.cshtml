@@ -5,9 +5,8 @@
 }
 
 <div class="slow-moving-page-modern"
-     data-one-month-cutoff="@Model.OneMonthCutoffDate.ToString("yyyy-MM-dd")"
-     data-three-month-cutoff="@Model.ThreeMonthCutoffDate.ToString("yyyy-MM-dd")"
-     data-six-month-cutoff="@Model.SixMonthCutoffDate.ToString("yyyy-MM-dd")"
+     data-two-month-cutoff="@Model.TwoMonthCutoffDate.ToString("yyyy-MM-dd")"
+     data-four-month-cutoff="@Model.FourMonthCutoffDate.ToString("yyyy-MM-dd")"
      data-one-year-cutoff="@Model.OneYearCutoffDate.ToString("yyyy-MM-dd")">
     <header class="slow-moving-modern-header">
         <a asp-controller="Home" asp-action="Index" class="slow-moving-modern-back" aria-label="Back to dashboard">
@@ -16,7 +15,7 @@
         <div class="slow-moving-modern-heading">
             <span class="section-kicker" data-i18n="inventoryTrends">Inventory trends</span>
             <h1 data-i18n="slowMovingStock">Slow Moving Stock</h1>
-            <p data-i18n="slowMovingPageSubtitle">Products with usable stock that have not been sold for at least 1 month.</p>
+            <p data-i18n="slowMovingPageSubtitle">Products with usable stock and no sale or stock-addition activity for at least 1 month.</p>
         </div>
     </header>
 
@@ -37,13 +36,13 @@
                 <span data-i18n="slowMovingAll">All</span>
                 <span class="slow-moving-filter-count all">@Model.AllCount</span>
             </button>
-            <button type="button" class="slow-moving-filter-chip" data-filter="three">
-                <span data-i18n="slowMoving3Months">3 Months</span>
-                <span class="slow-moving-filter-count three">@Model.ThreeMonthCount</span>
+            <button type="button" class="slow-moving-filter-chip" data-filter="two">
+                <span data-i18n="slowMoving2Months">2 Months</span>
+                <span class="slow-moving-filter-count two">@Model.TwoMonthCount</span>
             </button>
-            <button type="button" class="slow-moving-filter-chip" data-filter="six">
-                <span data-i18n="slowMoving6Months">6 Months</span>
-                <span class="slow-moving-filter-count six">@Model.SixMonthCount</span>
+            <button type="button" class="slow-moving-filter-chip" data-filter="four">
+                <span data-i18n="slowMoving4Months">4 Months</span>
+                <span class="slow-moving-filter-count four">@Model.FourMonthCount</span>
             </button>
             <button type="button" class="slow-moving-filter-chip" data-filter="year">
                 <span data-i18n="slowMoving1Year">1 Year</span>
@@ -57,15 +56,15 @@
         <section class="slow-moving-custom-panel" id="slowMovingCustomPanel" hidden>
             <div class="slow-moving-custom-heading">
                 <strong data-i18n="slowMovingCustom">Custom</strong>
-                <span data-i18n="slowMovingCustomHint">Filter slow-moving products by their last sale date.</span>
+                <span data-i18n="slowMovingCustomHint">Filter by the date of the latest sale or stock addition.</span>
             </div>
             <div class="slow-moving-custom-fields">
                 <label>
-                    <span data-i18n="slowMovingCustomFrom">Last sold from</span>
+                    <span data-i18n="slowMovingCustomFrom">Activity from</span>
                     <input id="slowMovingCustomFrom" type="date" max="@Model.Today.ToString("yyyy-MM-dd")">
                 </label>
                 <label>
-                    <span data-i18n="slowMovingCustomTo">Last sold to</span>
+                    <span data-i18n="slowMovingCustomTo">Activity to</span>
                     <input id="slowMovingCustomTo" type="date" max="@Model.Today.ToString("yyyy-MM-dd")">
                 </label>
                 <div class="slow-moving-custom-actions">
@@ -106,7 +105,7 @@
                        asp-controller="Inventory"
                        asp-action="Details"
                        asp-route-productId="@item.ProductId"
-                       data-last-sold="@(item.LastSoldDate.HasValue ? item.LastSoldDate.Value.ToString("yyyy-MM-dd") : "")"
+                       data-last-activity="@item.LastActivityDate.ToString("yyyy-MM-dd")"
                        data-stock-value="@item.StockValue.ToString(System.Globalization.CultureInfo.InvariantCulture)"
                        data-search-text="@($"{item.ProductName} {item.GenericName} {item.BrandName} {item.Barcode}")">
                         <div class="slow-moving-product-card-top">
@@ -132,15 +131,8 @@
                                 <strong>₹ @item.StockValue.ToString("N2", System.Globalization.CultureInfo.GetCultureInfo("en-IN"))</strong>
                             </div>
                             <div>
-                                <span data-i18n="slowMovingLastSold">Last sold</span>
-                                @if (item.NeverSold)
-                                {
-                                    <strong class="slow-moving-never-sold" data-i18n="slowMovingNeverSold">Never sold</strong>
-                                }
-                                else
-                                {
-                                    <strong>@item.LastSoldDate!.Value.ToString("dd MMM yyyy")</strong>
-                                }
+                                <span data-i18n="slowMovingLastActivity">Last activity</span>
+                                <strong>@item.LastActivityDate.ToString("dd MMM yyyy")</strong>
                             </div>
                         </div>
 
@@ -149,17 +141,10 @@
                                 <span data-i18n="slowMovingDaysInInventory">Days in inventory</span>
                                 <strong>@item.DaysInInventory</strong>
                             </span>
-                            @if (item.DaysSinceSale.HasValue)
-                            {
-                                <span>
-                                    <span data-i18n="slowMovingDaysSinceSale">Days since sale</span>
-                                    <strong>@item.DaysSinceSale.Value</strong>
-                                </span>
-                            }
-                            else
-                            {
-                                <span class="slow-moving-never-sold" data-i18n="slowMovingNeverSold">Never sold</span>
-                            }
+                            <span>
+                                <span data-i18n="slowMovingDaysSinceActivity">Days inactive</span>
+                                <strong>@item.DaysSinceActivity</strong>
+                            </span>
                             <span>
                                 <span data-i18n="slowMovingBatchCount">Batches</span>
                                 <strong>@item.BatchCount</strong>
@@ -200,9 +185,8 @@
     if (!root) return;
 
     const cutoffs = {
-        one: root.dataset.oneMonthCutoff,
-        three: root.dataset.threeMonthCutoff,
-        six: root.dataset.sixMonthCutoff,
+        two: root.dataset.twoMonthCutoff,
+        four: root.dataset.fourMonthCutoff,
         year: root.dataset.oneYearCutoff
     };
 
@@ -214,27 +198,19 @@
     let activeFilter = 'all';
 
     function matchesFilter(card) {
-        const lastSold = card.dataset.lastSold || '';
+        const lastActivity = card.dataset.lastActivity || '';
 
         if (activeFilter === 'all') return true;
-        if (!lastSold) return false;
+        if (!lastActivity) return false;
 
-        if (activeFilter === 'three') {
-            return lastSold > cutoffs.three && lastSold <= cutoffs.one;
-        }
-
-        if (activeFilter === 'six') {
-            return lastSold > cutoffs.six && lastSold <= cutoffs.three;
-        }
-
-        if (activeFilter === 'year') {
-            return lastSold > cutoffs.year && lastSold <= cutoffs.six;
-        }
+        if (activeFilter === 'two') return lastActivity <= cutoffs.two;
+        if (activeFilter === 'four') return lastActivity <= cutoffs.four;
+        if (activeFilter === 'year') return lastActivity <= cutoffs.year;
 
         if (activeFilter === 'custom') {
             const from = customFrom?.value || '';
             const to = customTo?.value || '';
-            return (!from || lastSold >= from) && (!to || lastSold <= to);
+            return (!from || lastActivity >= from) && (!to || lastActivity <= to);
         }
 
         return true;
