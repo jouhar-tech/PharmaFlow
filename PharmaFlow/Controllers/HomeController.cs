@@ -91,6 +91,26 @@ namespace PharmaFlow.Controllers
                     slowMovingCutoffDate.ToDateTime(TimeOnly.MinValue, DateTimeKind.Unspecified),
                     indiaTimeZone);
 
+                var slowMovingProductIds = await _dbContext.Products
+                    .AsNoTracking()
+                    .Where(product =>
+                        product.ProfileId == profileId &&
+                        product.IsActive &&
+                        product.CreatedAt <= slowMovingCutoffUtc &&
+                        product.Batches.Any(batch =>
+                            batch.IsActive &&
+                            !batch.IsQuarantined &&
+                            batch.QuantityOnHand > 0))
+                    .Where(product =>
+                        !product.Batches.Any(batch => batch.UpdatedAt > slowMovingCutoffUtc) &&
+                        !_dbContext.SalesBillItems.Any(item =>
+                            item.ProductId == product.ProductId &&
+                            item.Bill.ProfileId == profileId &&
+                            item.Bill.Status == "Completed" &&
+                            item.Bill.CreatedAt > slowMovingCutoffUtc))
+                    .Select(product => product.ProductId)
+                    .ToListAsync(cancellationToken);
+
                 var stockMetrics = await _dbContext.ProductBatches
                     .AsNoTracking()
                     .Where(batch =>
@@ -117,22 +137,12 @@ namespace PharmaFlow.Controllers
                                     ? batch.PurchaseUnitPrice
                                     : batch.SellingUnitPrice))) ?? 0m,
                         SlowMovingStockCount = group
-                            .Where(batch =>
-                                !_dbContext.SalesBillItems.Any(item =>
-                                    item.ProductId == batch.ProductId &&
-                                    item.Bill.ProfileId == profileId &&
-                                    item.Bill.Status == "Completed" &&
-                                    item.Bill.CreatedAt > slowMovingCutoffUtc))
+                            .Where(batch => slowMovingProductIds.Contains(batch.ProductId))
                             .Select(batch => batch.ProductId)
                             .Distinct()
                             .Count(),
                         SlowMovingStockValue = group
-                            .Where(batch =>
-                                !_dbContext.SalesBillItems.Any(item =>
-                                    item.ProductId == batch.ProductId &&
-                                    item.Bill.ProfileId == profileId &&
-                                    item.Bill.Status == "Completed" &&
-                                    item.Bill.CreatedAt > slowMovingCutoffUtc))
+                            .Where(batch => slowMovingProductIds.Contains(batch.ProductId))
                             .Sum(batch => (decimal?)(
                                 batch.QuantityOnHand * batch.PurchaseUnitPrice)) ?? 0m
                     })
