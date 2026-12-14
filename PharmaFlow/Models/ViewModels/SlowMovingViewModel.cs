@@ -4,13 +4,13 @@ public sealed class SlowMovingViewModel
 {
     public DateOnly Today { get; init; }
     public DateOnly OneMonthCutoffDate { get; init; }
-    public DateOnly ThreeMonthCutoffDate { get; init; }
-    public DateOnly SixMonthCutoffDate { get; init; }
+    public DateOnly TwoMonthCutoffDate { get; init; }
+    public DateOnly FourMonthCutoffDate { get; init; }
     public DateOnly OneYearCutoffDate { get; init; }
 
     public int AllCount { get; init; }
-    public int ThreeMonthCount { get; init; }
-    public int SixMonthCount { get; init; }
+    public int TwoMonthCount { get; init; }
+    public int FourMonthCount { get; init; }
     public int OneYearCount { get; init; }
     public decimal TotalStuckAmount { get; init; }
 
@@ -30,7 +30,6 @@ public sealed class SlowMovingProductItemViewModel
     public decimal StockValue { get; init; }
     public DateOnly AddedToInventoryDate { get; init; }
     public int DaysInInventory { get; init; }
-    public DateOnly? LastSoldDate { get; init; }
-    public int? DaysSinceSale { get; init; }
-    public bool NeverSold { get; init; }
+    public DateOnly LastActivityDate { get; init; }
+    public int DaysSinceActivity { get; init; }
 }
