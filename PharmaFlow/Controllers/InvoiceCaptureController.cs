@@ -1389,34 +1389,46 @@ public sealed class InvoiceCaptureController : Controller
             .GroupBy(product => product.ProductId)
             .Select(group => group.First())
             .ToList();
-
-        if (batchProducts.Count > 1)
-            return ("needs_review", "This batch number belongs to more than one product in your inventory.", null, null);
-
-        var batchProduct = batchProducts.SingleOrDefault();
-        Product? product = null;
+        Product? nameProduct = null;
 
         if (nameMatches.Count == 1)
         {
-            product = nameMatches[0];
+            nameProduct = nameMatches[0];
         }
-        else if (nameMatches.Count > 1 && batchProduct is not null &&
-                 nameMatches.Any(candidate => candidate.ProductId == batchProduct.ProductId))
+        else if (nameMatches.Count > 1 && batchProducts.Count == 1 &&
+                 nameMatches.Any(candidate => candidate.ProductId == batchProducts[0].ProductId))
         {
-            product = batchProduct;
+            nameProduct = batchProducts[0];
         }
         else if (nameMatches.Count > 1)
         {
             return ("needs_review", "Multiple inventory products have this name. Verify the product or batch number.", null, null);
         }
 
-        if (product is not null && batchProduct is not null &&
-            product.ProductId != batchProduct.ProductId)
+        Product? batchProduct;
+        if (batchProducts.Count > 1)
+        {
+            if (nameProduct is null ||
+                !batchProducts.Any(candidate => candidate.ProductId == nameProduct.ProductId))
+            {
+                return ("needs_review", "This batch number belongs to more than one product. The medicine name does not identify one of those products.", null, null);
+            }
+
+            batchProduct = nameProduct;
+            batchMatches = batchMatches.Where(batch => batch.ProductId == nameProduct.ProductId).ToList();
+        }
+        else
+        {
+            batchProduct = batchProducts.SingleOrDefault();
+        }
+
+        if (nameProduct is not null && batchProduct is not null &&
+            nameProduct.ProductId != batchProduct.ProductId)
         {
             return ("needs_review", "The product name and batch number match different inventory products.", null, null);
         }
 
-        product ??= batchProduct;
+        Product? product = nameProduct ?? batchProduct;
         if (product is null)
             return ("ready", "A new product and stock batch will be created.", null, null);
 
