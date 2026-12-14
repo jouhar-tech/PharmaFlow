@@ -141,8 +141,12 @@ public sealed class InventoryController : Controller
                     p.ProductId,
                     p.ProductName,
                     LatestMrp = p.Batches
-                        .OrderByDescending(b => b.CreatedAt)
+                        .OrderByDescending(b => b.UpdatedAt)
                         .Select(b => (decimal?)b.SellingUnitPrice)
+                        .FirstOrDefault(),
+                    LatestPurchasePrice = p.Batches
+                        .OrderByDescending(b => b.UpdatedAt)
+                        .Select(b => (decimal?)b.PurchaseUnitPrice)
                         .FirstOrDefault()
                 })
                 .SingleOrDefaultAsync(cancellationToken);
@@ -152,8 +156,11 @@ public sealed class InventoryController : Controller
 
             model.ProductName = product.ProductName;
             model.Mrp = product.LatestMrp.GetValueOrDefault();
+            model.PurchaseUnitPrice = product.LatestPurchasePrice;
         }
-        else if (catalogId.HasValue || (!string.IsNullOrWhiteSpace(model.ExternalSource) && !string.IsNullOrWhiteSpace(model.ExternalId)))
+        else if (catalogId.HasValue ||
+                 (!string.IsNullOrWhiteSpace(model.ExternalSource) &&
+                  !string.IsNullOrWhiteSpace(model.ExternalId)))
         {
             var globalProduct = await _globalProductCatalogService.GetAsync(
                 model.ExternalSource ?? string.Empty,
@@ -164,41 +171,60 @@ public sealed class InventoryController : Controller
             if (globalProduct is null)
                 return NotFound();
 
-            if (globalProduct.CatalogId.HasValue)
+            var profileProducts = await _dbContext.Products
+                .Where(p => p.ProfileId == profileId)
+                .OrderBy(p => p.ProductId)
+                .ToListAsync(cancellationToken);
+
+            var catalogMatches = globalProduct.CatalogId.HasValue
+                ? profileProducts.Where(p => p.CatalogId == globalProduct.CatalogId.Value).ToList()
+                : [];
+            var barcodeMatches = !string.IsNullOrWhiteSpace(globalProduct.Barcode)
+                ? profileProducts.Where(p => string.Equals(
+                    p.Barcode?.Trim(), globalProduct.Barcode.Trim(), StringComparison.OrdinalIgnoreCase)).ToList()
+                : [];
+            var nameMatches = profileProducts
+                .Where(p => NormalizeProductKey(p.ProductName) == NormalizeProductKey(globalProduct.ProductName))
+                .ToList();
+
+            var candidateMatches = catalogMatches.Count > 0
+                ? catalogMatches
+                : barcodeMatches.Count > 0
+                    ? barcodeMatches
+                    : nameMatches;
+
+            if (candidateMatches.Count > 1)
+                return Conflict("Multiple inventory products match this catalogue item. Open the intended product from Stocks and add stock there.");
+
+            if (candidateMatches.Count == 1)
             {
-                var alreadyInInventory = await _dbContext.Products
+                var existingProduct = candidateMatches[0];
+                var latestBatch = await _dbContext.ProductBatches
                     .AsNoTracking()
-                    .AnyAsync(
-                        p => p.ProfileId == profileId &&
-                             p.CatalogId == globalProduct.CatalogId,
-                        cancellationToken);
+                    .Where(b => b.ProductId == existingProduct.ProductId)
+                    .OrderByDescending(b => b.UpdatedAt)
+                    .Select(b => new
+                    {
+                        b.SellingUnitPrice,
+                        b.PurchaseUnitPrice
+                    })
+                    .FirstOrDefaultAsync(cancellationToken);
 
-                if (alreadyInInventory)
-                {
-                    TempData["InventoryMessage"] = "This product is already linked to your inventory.";
-                    return RedirectToAction(nameof(Index));
-                }
+                model.ExistingProductId = existingProduct.ProductId;
+                model.CatalogId = null;
+                model.ExternalSource = null;
+                model.ExternalId = null;
+                model.ProductName = existingProduct.ProductName;
+                model.Mrp = latestBatch?.SellingUnitPrice ?? 0m;
+                model.PurchaseUnitPrice = latestBatch?.PurchaseUnitPrice;
             }
-            else if (!string.IsNullOrWhiteSpace(globalProduct.Barcode))
+            else
             {
-                var alreadyInInventory = await _dbContext.Products
-                    .AsNoTracking()
-                    .AnyAsync(
-                        p => p.ProfileId == profileId &&
-                             p.Barcode == globalProduct.Barcode,
-                        cancellationToken);
-
-                if (alreadyInInventory)
-                {
-                    TempData["InventoryMessage"] = "This barcode is already present in your inventory.";
-                    return RedirectToAction(nameof(Index));
-                }
+                model.CatalogId = globalProduct.CatalogId;
+                model.ExternalSource = globalProduct.Source;
+                model.ExternalId = globalProduct.ExternalId;
+                model.ProductName = globalProduct.ProductName;
             }
-
-            model.CatalogId = globalProduct.CatalogId;
-            model.ExternalSource = globalProduct.Source;
-            model.ExternalId = globalProduct.ExternalId;
-            model.ProductName = globalProduct.ProductName;
         }
 
         ViewData["Title"] = "Add Item";
