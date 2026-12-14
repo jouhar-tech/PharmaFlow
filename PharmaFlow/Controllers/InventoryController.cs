@@ -339,14 +339,6 @@ public sealed class InventoryController : Controller
                 return View(model);
             }
 
-            if (batchMatches.Count > 1)
-            {
-                await transaction.RollbackAsync(CancellationToken.None);
-                ModelState.AddModelError(nameof(model.BatchNumber),
-                    "Duplicate records already exist for this batch number. Review the product batches before adding stock.");
-                return View(model);
-            }
-
             Product? explicitProduct = null;
             if (model.ExistingProductId.HasValue)
             {
@@ -473,7 +465,9 @@ public sealed class InventoryController : Controller
                 }
             }
 
-            var existingBatch = batchMatches.SingleOrDefault();
+            var existingBatch = batchMatches
+                .OrderByDescending(batch => batch.UpdatedAt)
+                .FirstOrDefault();
             if (existingBatch is not null && existingBatch.IsQuarantined)
             {
                 await transaction.RollbackAsync(CancellationToken.None);
