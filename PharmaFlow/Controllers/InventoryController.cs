@@ -1088,6 +1088,12 @@ public sealed class InventoryController : Controller
     private static string? NormalizeText(string? value, int maxLength) =>
         NormalizeNullableText(value, maxLength);
 
+    private static string NormalizeProductKey(string? value) =>
+        System.Text.RegularExpressions.Regex.Replace(
+            (value ?? string.Empty).Trim().ToUpperInvariant(),
+            @"\\s+",
+            " ");
+
     private static string? NormalizeNullableText(string? value, int maxLength)
     {
         if (string.IsNullOrWhiteSpace(value))
