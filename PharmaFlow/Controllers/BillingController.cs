@@ -274,13 +274,18 @@ public sealed class BillingController : Controller
                 .ToListAsync(cancellationToken);
             var batchProductIds = batchMatches.Select(batch => batch.ProductId).Distinct().ToList();
 
-            if (batchProductIds.Count > 1)
+            if (batchProductIds.Count > 1 &&
+                !(nameMatches.Count == 1 && batchProductIds.Contains(nameMatches[0].ProductId)))
             {
                 await transaction.RollbackAsync(CancellationToken.None);
-                return Conflict(new { message = "This batch number belongs to multiple products. Verify the batch number before adding stock." });
+                return Conflict(new { message = "This batch number belongs to multiple products. Verify the medicine name and batch number before adding stock." });
             }
 
-            var batchProduct = batchMatches
+            var batchMatchesForProduct = nameMatches.Count == 1 &&
+                                         batchProductIds.Contains(nameMatches[0].ProductId)
+                ? batchMatches.Where(batch => batch.ProductId == nameMatches[0].ProductId).ToList()
+                : batchMatches;
+            var batchProduct = batchMatchesForProduct
                 .OrderByDescending(batch => batch.UpdatedAt)
                 .FirstOrDefault()?.Product;
             Product? nameProduct = null;
