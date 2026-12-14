@@ -65,12 +65,12 @@ public sealed class InventoryController : Controller
                 {
                     var nameKey = NormalizeProductKey(item.ProductName);
                     var barcode = item.Barcode?.Trim();
-                    var strongMatches = item.CatalogId.HasValue
-                        ? profileProducts.Where(product => product.CatalogId == item.CatalogId).ToList()
-                        : !string.IsNullOrWhiteSpace(barcode)
-                            ? profileProducts.Where(product => string.Equals(
-                                product.Barcode?.Trim(), barcode, StringComparison.OrdinalIgnoreCase)).ToList()
-                            : new List<Product>();
+                    var strongMatches = profileProducts
+                        .Where(product =>
+                            (item.CatalogId.HasValue && product.CatalogId == item.CatalogId) ||
+                            (!item.CatalogId.HasValue && !string.IsNullOrWhiteSpace(barcode) &&
+                             string.Equals(product.Barcode?.Trim(), barcode, StringComparison.OrdinalIgnoreCase)))
+                        .ToList();
                     var matches = (strongMatches.Count > 0
                             ? strongMatches
                             : profileProducts.Where(product => NormalizeProductKey(product.ProductName) == nameKey).ToList())
