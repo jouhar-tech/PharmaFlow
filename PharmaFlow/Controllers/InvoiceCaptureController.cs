@@ -842,38 +842,6 @@ public sealed class InvoiceCaptureController : Controller
             .GroupBy(batch => NormalizeKey(batch.BatchNumber))
             .ToDictionary(group => group.Key, group => group.ToList(), StringComparer.OrdinalIgnoreCase);
 
-        var batchProductCandidatesByName = new Dictionary<string, List<Product>>(StringComparer.OrdinalIgnoreCase);
-        foreach (var item in postedItems)
-        {
-            var productKey = NormalizeKey(item.ProductName);
-            var batchKey = NormalizeKey(item.BatchNumber);
-            if (productGroups.TryGetValue(productKey, out var namedProducts) && namedProducts.Count == 1)
-                continue;
-
-            if (!batchesByNumber.TryGetValue(batchKey, out var matches))
-                continue;
-
-            var matchedProducts = matches
-                .Select(batch => batch.Product)
-                .GroupBy(product => product.ProductId)
-                .Select(group => group.First())
-                .ToList();
-
-            if (!batchProductCandidatesByName.TryGetValue(productKey, out var existingCandidates))
-            {
-                batchProductCandidatesByName[productKey] = matchedProducts;
-            }
-            else
-            {
-                batchProductCandidatesByName[productKey] = existingCandidates
-                    .Concat(matchedProducts)
-                    .GroupBy(product => product.ProductId)
-                    .Select(group => group.First())
-                    .ToList();
-            }
-        }
-
-        var resolvedProducts = new Dictionary<string, Product>(StringComparer.OrdinalIgnoreCase);
         var newProducts = new Dictionary<string, Product>(StringComparer.OrdinalIgnoreCase);
         var rowProducts = new Dictionary<InvoiceReviewItemViewModel, Product>();
 
@@ -949,17 +917,6 @@ public sealed class InvoiceCaptureController : Controller
             }
 
             Product? product = nameProduct ?? batchProduct;
-
-            if (product is null && batchProductCandidatesByName.TryGetValue(productKey, out var candidates))
-            {
-                if (candidates.Count > 1)
-                {
-                    validationErrors[item.ImportItemId] =
-                        "The same invoice product name matches multiple existing products by batch number. Verify the row before saving.";
-                    continue;
-                }
-                product = candidates.SingleOrDefault();
-            }
 
             if (product is null)
             {
