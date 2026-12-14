@@ -1512,7 +1512,7 @@ public sealed class InvoiceCaptureController : Controller
         $"{productId}\u001F{NormalizeKey(batchNumber)}";
 
     private static string BatchKey(long productId, string batchNumber, DateOnly expiryDate) =>
-        $"{BatchKey(productId, batchNumber)}\u001F{expiryDate.ToString("yyyyMMdd", CultureInfo.InvariantCulture)}";
+        BatchKey(productId, batchNumber);
 
     private async Task CleanupExpiredDraftsAsync(
         long profileId,
