@@ -1091,7 +1091,7 @@ public sealed class InventoryController : Controller
     private static string NormalizeProductKey(string? value) =>
         System.Text.RegularExpressions.Regex.Replace(
             (value ?? string.Empty).Trim().ToUpperInvariant(),
-            @"\\s+",
+            @"\s+",
             " ");
 
     private static string? NormalizeNullableText(string? value, int maxLength)
