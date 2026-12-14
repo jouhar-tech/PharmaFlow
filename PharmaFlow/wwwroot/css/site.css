@@ -13252,12 +13252,12 @@ body.theme-dark.customer-management-page-body .customer-reminder-picker-empty { 
   color: #fff;
 }
 
-.slow-moving-filter-count.three {
+.slow-moving-filter-count.two {
   background: #fff1d6;
   color: #a15d00;
 }
 
-.slow-moving-filter-count.six {
+.slow-moving-filter-count.four {
   background: #eee9ff;
   color: #6849a8;
 }
@@ -13935,6 +13935,11 @@ body.theme-dark .slow-moving-total-card {
     color: #6d28d9;
   }
 
+  .home-mobile-attention-invoice .home-mobile-attention-icon {
+    background: #fef3c7;
+    color: #92400e;
+  }
+
   .home-mobile-attention-copy {
     min-width: 0;
   }
@@ -14013,6 +14018,22 @@ body.theme-dark .slow-moving-total-card {
     font-weight: 850;
   }
 
+  .home-mobile-quick-action-invoice .home-mobile-action-icon {
+    background: #fef3c7;
+    color: #92400e;
+    font-size: 1.35rem;
+    font-weight: 900;
+  }
+
+  .home-mobile-quick-action small {
+    max-width: 100%;
+    margin-top: .18rem;
+    color: #64748b;
+    font-size: .58rem;
+    line-height: 1.25;
+    text-align: center;
+  }
+
   .home-mobile-value-card {
     margin-top: .8rem;
   }
@@ -14060,6 +14081,20 @@ body.theme-dark .slow-moving-total-card {
   body.theme-dark .home-mobile-attention-reminder .home-mobile-attention-icon {
     background: #2e1065;
     color: #c4b5fd;
+  }
+
+  body.theme-dark .home-mobile-attention-invoice .home-mobile-attention-icon {
+    background: #422006;
+    color: #fde68a;
+  }
+
+  body.theme-dark .home-mobile-quick-action-invoice .home-mobile-action-icon {
+    background: #422006;
+    color: #fde68a;
+  }
+
+  body.theme-dark .home-mobile-quick-action small {
+    color: #94a3b8;
   }
 
   body.theme-dark .home-mobile-quick-action {
@@ -17660,6 +17695,7 @@ body.theme-dark .purchase-invoice-preview-dialog-panel > header button {
   .home-desktop-attention-money .home-desktop-attention-icon { background: #ecfdf5; color: #047857; }
   .home-desktop-attention-slow .home-desktop-attention-icon { background: #f5f3ff; color: #6d28d9; }
   .home-desktop-attention-reminder .home-desktop-attention-icon { background: #ecfeff; color: #0e7490; }
+  .home-desktop-attention-invoice .home-desktop-attention-icon { background: #fef3c7; color: #92400e; }
 
   .home-desktop-attention-copy { min-width: 0; }
   .home-desktop-attention-copy strong {
@@ -17735,6 +17771,7 @@ body.theme-dark .purchase-invoice-preview-dialog-panel > header button {
   .home-desktop-action-stock .home-desktop-action-icon { background: #e7f7f2; color: #0f766e; }
   .home-desktop-action-bill .home-desktop-action-icon { background: #eff6ff; color: #2563eb; }
   .home-desktop-action-scan .home-desktop-action-icon { background: #f2edff; color: #6d28d9; }
+  .home-desktop-action-invoice .home-desktop-action-icon { background: #fef3c7; color: #92400e; }
 
   .home-desktop-action > span:nth-child(2) { display: flex; flex: 1; flex-direction: column; min-width: 0; }
   .home-desktop-action strong { color: #26364b; font-size: .88rem; font-weight: 820; }

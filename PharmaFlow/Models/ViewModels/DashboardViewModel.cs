@@ -26,6 +26,12 @@ namespace PharmaFlow.Models.ViewModels
 
         public int RemindersDueCount { get; init; }
 
+        public int PendingSupplierInvoiceCount { get; init; }
+
+        public long? LatestPendingSupplierInvoiceId { get; init; }
+
+        public string? LatestPendingSupplierInvoiceName { get; init; }
+
         public decimal EstimatedMoneySaved { get; init; }
 
         public decimal ExpiryLossPrevented { get; init; }

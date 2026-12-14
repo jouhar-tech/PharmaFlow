@@ -44,6 +44,9 @@ namespace PharmaFlow.Controllers
             decimal customerOutstandingAmount = 0m;
             var customersWithOutstanding = 0;
             var remindersDueCount = 0;
+            var pendingSupplierInvoiceCount = 0;
+            long? latestPendingSupplierInvoiceId = null;
+            string? latestPendingSupplierInvoiceName = null;
             string? profileFullName = null;
             string? profilePhotoUrl = null;
             string? dashboardBackgroundUrl = null;
@@ -88,6 +91,26 @@ namespace PharmaFlow.Controllers
                     slowMovingCutoffDate.ToDateTime(TimeOnly.MinValue, DateTimeKind.Unspecified),
                     indiaTimeZone);
 
+                var slowMovingProductIds = await _dbContext.Products
+                    .AsNoTracking()
+                    .Where(product =>
+                        product.ProfileId == profileId &&
+                        product.IsActive &&
+                        product.CreatedAt <= slowMovingCutoffUtc &&
+                        product.Batches.Any(batch =>
+                            batch.IsActive &&
+                            !batch.IsQuarantined &&
+                            batch.QuantityOnHand > 0))
+                    .Where(product =>
+                        !product.Batches.Any(batch => batch.UpdatedAt > slowMovingCutoffUtc) &&
+                        !_dbContext.SalesBillItems.Any(item =>
+                            item.ProductId == product.ProductId &&
+                            item.Bill.ProfileId == profileId &&
+                            item.Bill.Status == "Completed" &&
+                            item.Bill.CreatedAt > slowMovingCutoffUtc))
+                    .Select(product => product.ProductId)
+                    .ToListAsync(cancellationToken);
+
                 var stockMetrics = await _dbContext.ProductBatches
                     .AsNoTracking()
                     .Where(batch =>
@@ -114,22 +137,12 @@ namespace PharmaFlow.Controllers
                                     ? batch.PurchaseUnitPrice
                                     : batch.SellingUnitPrice))) ?? 0m,
                         SlowMovingStockCount = group
-                            .Where(batch =>
-                                !_dbContext.SalesBillItems.Any(item =>
-                                    item.ProductId == batch.ProductId &&
-                                    item.Bill.ProfileId == profileId &&
-                                    item.Bill.Status == "Completed" &&
-                                    item.Bill.CreatedAt > slowMovingCutoffUtc))
+                            .Where(batch => slowMovingProductIds.Contains(batch.ProductId))
                             .Select(batch => batch.ProductId)
                             .Distinct()
                             .Count(),
                         SlowMovingStockValue = group
-                            .Where(batch =>
-                                !_dbContext.SalesBillItems.Any(item =>
-                                    item.ProductId == batch.ProductId &&
-                                    item.Bill.ProfileId == profileId &&
-                                    item.Bill.Status == "Completed" &&
-                                    item.Bill.CreatedAt > slowMovingCutoffUtc))
+                            .Where(batch => slowMovingProductIds.Contains(batch.ProductId))
                             .Sum(batch => (decimal?)(
                                 batch.QuantityOnHand * batch.PurchaseUnitPrice)) ?? 0m
                     })
@@ -169,6 +182,38 @@ namespace PharmaFlow.Controllers
                         reminder.ReminderDate.Value <= today,
                         cancellationToken);
 
+                pendingSupplierInvoiceCount = await _dbContext.InvoiceImports
+                    .AsNoTracking()
+                    .CountAsync(invoice =>
+                        invoice.ProfileId == profileId &&
+                        invoice.Status == "draft",
+                        cancellationToken);
+
+                if (pendingSupplierInvoiceCount > 0)
+                {
+                    var latestDraft = await _dbContext.InvoiceImports
+                        .AsNoTracking()
+                        .Where(invoice =>
+                            invoice.ProfileId == profileId &&
+                            invoice.Status == "draft")
+                        .OrderByDescending(invoice => invoice.UpdatedAt)
+                        .Select(invoice => new
+                        {
+                            invoice.ImportId,
+                            invoice.DistributorName,
+                            invoice.OriginalFileName
+                        })
+                        .FirstOrDefaultAsync(cancellationToken);
+
+                    if (latestDraft is not null)
+                    {
+                        latestPendingSupplierInvoiceId = latestDraft.ImportId;
+                        latestPendingSupplierInvoiceName = string.IsNullOrWhiteSpace(latestDraft.DistributorName)
+                            ? latestDraft.OriginalFileName
+                            : latestDraft.DistributorName;
+                    }
+                }
+
             }
 
             var dashboard = new DashboardViewModel
@@ -184,7 +229,10 @@ namespace PharmaFlow.Controllers
                 TodaySalesAmount = todaySalesAmount,
                 CustomerOutstandingAmount = customerOutstandingAmount,
                 CustomersWithOutstanding = customersWithOutstanding,
-                RemindersDueCount = remindersDueCount
+                RemindersDueCount = remindersDueCount,
+                PendingSupplierInvoiceCount = pendingSupplierInvoiceCount,
+                LatestPendingSupplierInvoiceId = latestPendingSupplierInvoiceId,
+                LatestPendingSupplierInvoiceName = latestPendingSupplierInvoiceName
             };
 
             return View(dashboard);

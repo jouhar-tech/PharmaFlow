@@ -29,15 +29,13 @@ public sealed class SlowMovingController : Controller
             TimeZoneInfo.ConvertTimeFromUtc(DateTime.UtcNow, indiaTimeZone));
 
         var oneMonthCutoffDate = today.AddMonths(-1);
-        var threeMonthCutoffDate = today.AddMonths(-3);
-        var sixMonthCutoffDate = today.AddMonths(-6);
+        var twoMonthCutoffDate = today.AddMonths(-2);
+        var fourMonthCutoffDate = today.AddMonths(-4);
         var oneYearCutoffDate = today.AddYears(-1);
 
-        var oneMonthCutoffUtc = ToIndiaStartUtc(oneMonthCutoffDate, indiaTimeZone);
-
-        // Slow-moving stock requires only:
-        // 1. Its last completed sale was at least one month ago (or it has never sold).
-        // 2. It currently has usable stock.
+        // A product is slow-moving only after one month without activity. A completed
+        // sale and a stock/batch update both count as activity. This is important for
+        // pharmacies that do not create a bill for every walk-in customer.
         var rows = await _dbContext.Products
             .AsNoTracking()
             .Where(product =>
@@ -55,6 +53,9 @@ public sealed class SlowMovingController : Controller
                 product.BrandName,
                 product.Barcode,
                 AddedToInventoryAt = product.CreatedAt,
+                LatestBatchActivityAt = product.Batches
+                    .Select(batch => (DateTime?)batch.UpdatedAt)
+                    .Max(),
                 Quantity = product.Batches
                     .Where(batch =>
                         batch.IsActive &&
@@ -79,31 +80,29 @@ public sealed class SlowMovingController : Controller
                     .Select(item => (DateTime?)item.Bill.CreatedAt)
                     .Max()
             })
-            .Where(row =>
-                row.LastSoldAt == null ||
-                row.LastSoldAt <= oneMonthCutoffUtc)
-            .OrderBy(row => row.LastSoldAt.HasValue)
-            .ThenBy(row => row.LastSoldAt)
-            .ThenBy(row => row.ProductName)
             .ToListAsync(cancellationToken);
 
         var items = rows.Select(row =>
         {
+            var latestActivityUtc = row.AddedToInventoryAt;
+
+            if (row.LatestBatchActivityAt.HasValue &&
+                row.LatestBatchActivityAt.Value > latestActivityUtc)
+            {
+                latestActivityUtc = row.LatestBatchActivityAt.Value;
+            }
+
+            if (row.LastSoldAt.HasValue && row.LastSoldAt.Value > latestActivityUtc)
+                latestActivityUtc = row.LastSoldAt.Value;
+
             var addedDate = DateOnly.FromDateTime(
                 TimeZoneInfo.ConvertTimeFromUtc(
                     DateTime.SpecifyKind(row.AddedToInventoryAt, DateTimeKind.Utc),
                     indiaTimeZone));
-
-            DateOnly? lastSoldDate = null;
-            int? daysSinceSale = null;
-
-            if (row.LastSoldAt.HasValue)
-            {
-                var lastSoldUtc = DateTime.SpecifyKind(row.LastSoldAt.Value, DateTimeKind.Utc);
-                var lastSoldIndia = TimeZoneInfo.ConvertTimeFromUtc(lastSoldUtc, indiaTimeZone);
-                lastSoldDate = DateOnly.FromDateTime(lastSoldIndia);
-                daysSinceSale = Math.Max(0, today.DayNumber - lastSoldDate.Value.DayNumber);
-            }
+            var lastActivityIndia = TimeZoneInfo.ConvertTimeFromUtc(
+                DateTime.SpecifyKind(latestActivityUtc, DateTimeKind.Utc),
+                indiaTimeZone);
+            var lastActivityDate = DateOnly.FromDateTime(lastActivityIndia);
 
             return new SlowMovingProductItemViewModel
             {
@@ -117,39 +116,34 @@ public sealed class SlowMovingController : Controller
                 StockValue = row.StockValue,
                 AddedToInventoryDate = addedDate,
                 DaysInInventory = Math.Max(0, today.DayNumber - addedDate.DayNumber),
-                LastSoldDate = lastSoldDate,
-                DaysSinceSale = daysSinceSale,
-                NeverSold = !lastSoldDate.HasValue
+                LastActivityDate = lastActivityDate,
+                DaysSinceActivity = Math.Max(0, today.DayNumber - lastActivityDate.DayNumber)
             };
-        }).ToList();
+        })
+        .Where(item => item.LastActivityDate <= oneMonthCutoffDate)
+        .OrderBy(item => item.LastActivityDate)
+        .ThenBy(item => item.ProductName)
+        .ToList();
 
         return View(new SlowMovingViewModel
         {
             Today = today,
             OneMonthCutoffDate = oneMonthCutoffDate,
-            ThreeMonthCutoffDate = threeMonthCutoffDate,
-            SixMonthCutoffDate = sixMonthCutoffDate,
+            TwoMonthCutoffDate = twoMonthCutoffDate,
+            FourMonthCutoffDate = fourMonthCutoffDate,
             OneYearCutoffDate = oneYearCutoffDate,
             AllCount = items.Count,
-            ThreeMonthCount = items.Count(item =>
-                item.LastSoldDate.HasValue &&
-                item.LastSoldDate.Value > threeMonthCutoffDate &&
-                item.LastSoldDate.Value <= oneMonthCutoffDate),
-            SixMonthCount = items.Count(item =>
-                item.LastSoldDate.HasValue &&
-                item.LastSoldDate.Value > sixMonthCutoffDate &&
-                item.LastSoldDate.Value <= threeMonthCutoffDate),
+            TwoMonthCount = items.Count(item =>
+                item.LastActivityDate > twoMonthCutoffDate &&
+                item.LastActivityDate <= oneMonthCutoffDate),
+            FourMonthCount = items.Count(item =>
+                item.LastActivityDate > fourMonthCutoffDate &&
+                item.LastActivityDate <= twoMonthCutoffDate),
             OneYearCount = items.Count(item =>
-                item.LastSoldDate.HasValue &&
-                item.LastSoldDate.Value > oneYearCutoffDate &&
-                item.LastSoldDate.Value <= sixMonthCutoffDate),
+                item.LastActivityDate > oneYearCutoffDate &&
+                item.LastActivityDate <= fourMonthCutoffDate),
             TotalStuckAmount = items.Sum(item => item.StockValue),
             Items = items
         });
     }
-
-    private static DateTime ToIndiaStartUtc(DateOnly date, TimeZoneInfo indiaTimeZone) =>
-        TimeZoneInfo.ConvertTimeToUtc(
-            date.ToDateTime(TimeOnly.MinValue, DateTimeKind.Unspecified),
-            indiaTimeZone);
 }
