@@ -874,6 +874,15 @@ public sealed class InvoiceCaptureController : Controller
         var newProducts = new Dictionary<string, Product>(StringComparer.OrdinalIgnoreCase);
         var rowProducts = new Dictionary<InvoiceReviewItemViewModel, Product>();
 
+        foreach (var ambiguousProduct in batchProductCandidatesByName.Where(entry => entry.Value.Count > 1))
+        {
+            foreach (var item in postedItems.Where(item => NormalizeKey(item.ProductName) == ambiguousProduct.Key))
+            {
+                validationErrors[item.ImportItemId] =
+                    "This invoice product name and its batch numbers point to multiple existing product records. Verify the product master before saving.";
+            }
+        }
+
         foreach (var item in postedItems)
         {
             var productKey = NormalizeKey(item.ProductName);
@@ -967,7 +976,7 @@ public sealed class InvoiceCaptureController : Controller
             return View("Review", model);
         }
 
-        var existingProductIds = resolvedProducts.Values
+        var existingProductIds = rowProducts.Values
             .Where(product => product.ProductId > 0)
             .Select(product => product.ProductId)
             .Distinct()
