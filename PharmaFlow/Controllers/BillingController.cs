@@ -902,6 +902,12 @@ public sealed class BillingController : Controller
         return $"PF-{DateTime.UtcNow:yyMMddHHmmssfff}-{RandomNumberGenerator.GetInt32(1000, 9999)}";
     }
 
+    private static string NormalizeProductKey(string? value) =>
+        System.Text.RegularExpressions.Regex.Replace(
+            (value ?? string.Empty).Trim().ToUpperInvariant(),
+            @"\s+",
+            " ");
+
     private static string? NormalizeOptionalText(string? value, int maxLength)
     {
         if (string.IsNullOrWhiteSpace(value))
