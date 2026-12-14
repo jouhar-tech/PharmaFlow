@@ -40,83 +40,57 @@ public sealed class InventoryController : Controller
             ? (await _globalProductCatalogService.SearchAsync(normalizedQuery, cancellationToken)).ToList()
             : [];
 
-        if (results.Count > 0)
-        {
-            var candidateCatalogIds = results
-                .Where(item => item.CatalogId.HasValue)
-                .Select(item => item.CatalogId!.Value)
-                .Distinct()
-                .ToArray();
+        // Keep catalogue matches visible even when the medicine is already in stock.
+        // The Add action will open the existing product so a new receipt updates it
+        // instead of creating a duplicate product master record.
+        var profileProducts = await _dbContext.Products
+            .AsNoTracking()
+            .Where(product => product.ProfileId == profileId)
+            .Select(product => new
+            {
+                product.ProductId,
+                product.CatalogId,
+                product.Barcode,
+                product.ProductName
+            })
+            .ToListAsync(cancellationToken);
 
-            var candidateBarcodes = results
-                .Where(item => !string.IsNullOrWhiteSpace(item.Barcode))
-                .Select(item => item.Barcode!.Trim())
-                .Distinct(StringComparer.OrdinalIgnoreCase)
-                .ToArray();
-
-            var candidateNames = results
-                .Select(item => item.ProductName.Trim().ToLower())
-                .Where(name => !string.IsNullOrWhiteSpace(name))
-                .Distinct()
-                .ToArray();
-
-            // Only active products count as already present in the current inventory.
-            // Inactive products were previously removed from stock and should remain
-            // discoverable so the owner can add stock again later.
-            var existingProducts = await _dbContext.Products
-                .AsNoTracking()
-                .Where(p =>
-                    p.ProfileId == profileId &&
-                    p.IsActive &&
-                    (
-                        (p.CatalogId.HasValue && candidateCatalogIds.Contains(p.CatalogId.Value))
-                        || (p.Barcode != null && candidateBarcodes.Contains(p.Barcode))
-                        || candidateNames.Contains(p.ProductName.ToLower())
-                    ))
-                .Select(p => new { p.CatalogId, p.Barcode, p.ProductName })
-                .ToListAsync(cancellationToken);
-
-            var existingCatalogIds = existingProducts
-                .Where(item => item.CatalogId.HasValue)
-                .Select(item => item.CatalogId!.Value)
-                .ToHashSet();
-
-            var existingBarcodes = existingProducts
-                .Where(item => !string.IsNullOrWhiteSpace(item.Barcode))
-                .Select(item => item.Barcode!.Trim())
-                .ToHashSet(StringComparer.OrdinalIgnoreCase);
-
-            var existingNames = existingProducts
-                .Select(item => item.ProductName.Trim())
-                .ToHashSet(StringComparer.OrdinalIgnoreCase);
-
-            results = results
-                .Where(item =>
-                    !(item.CatalogId.HasValue && existingCatalogIds.Contains(item.CatalogId.Value)) &&
-                    !(item.Barcode != null && existingBarcodes.Contains(item.Barcode.Trim())) &&
-                    !existingNames.Contains(item.ProductName.Trim()))
-                .ToList();
-        }
 
         ViewData["Title"] = "Search Products";
         return View(new InventoryProductSearchViewModel
         {
             Query = normalizedQuery,
             Products = results
-                .Select(item => new InventoryProductSearchItemViewModel
+                .Select(item =>
                 {
-                    CatalogId = item.CatalogId,
-                    Source = item.Source,
-                    ExternalId = item.ExternalId,
-                    ProductType = item.ProductType,
-                    ProductName = item.ProductName,
-                    GenericName = item.GenericName,
-                    BrandName = item.BrandName,
-                    Manufacturer = item.Manufacturer,
-                    DosageForm = item.DosageForm,
-                    Strength = item.Strength,
-                    PackSize = item.PackSize,
-                    Barcode = item.Barcode
+                    var nameKey = NormalizeProductKey(item.ProductName);
+                    var barcode = item.Barcode?.Trim();
+                    var matches = profileProducts
+                        .Where(product =>
+                            (item.CatalogId.HasValue && product.CatalogId == item.CatalogId) ||
+                            (!string.IsNullOrWhiteSpace(barcode) &&
+                             string.Equals(product.Barcode?.Trim(), barcode, StringComparison.OrdinalIgnoreCase)) ||
+                            NormalizeProductKey(product.ProductName) == nameKey)
+                        .Select(product => product.ProductId)
+                        .Distinct()
+                        .ToList();
+
+                    return new InventoryProductSearchItemViewModel
+                    {
+                        ExistingProductId = matches.Count == 1 ? matches[0] : null,
+                        CatalogId = item.CatalogId,
+                        Source = item.Source,
+                        ExternalId = item.ExternalId,
+                        ProductType = item.ProductType,
+                        ProductName = item.ProductName,
+                        GenericName = item.GenericName,
+                        BrandName = item.BrandName,
+                        Manufacturer = item.Manufacturer,
+                        DosageForm = item.DosageForm,
+                        Strength = item.Strength,
+                        PackSize = item.PackSize,
+                        Barcode = item.Barcode
+                    };
                 })
                 .ToList()
         });
