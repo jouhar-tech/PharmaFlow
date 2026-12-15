@@ -148,8 +148,19 @@ namespace PharmaFlow.Controllers
                     })
                     .SingleOrDefaultAsync(cancellationToken);
 
+                var outOfStockProductCount = await _dbContext.Products
+                    .AsNoTracking()
+                    .CountAsync(product =>
+                        product.ProfileId == profileId &&
+                        product.IsActive &&
+                        !product.Batches.Any(batch =>
+                            batch.IsActive &&
+                            !batch.IsQuarantined &&
+                            batch.QuantityOnHand > 0m),
+                        cancellationToken);
+
                 expiringSoonCount = stockMetrics?.ExpiringSoonCount ?? 0;
-                lowStockCount = stockMetrics?.LowStockCount ?? 0;
+                lowStockCount = (stockMetrics?.LowStockCount ?? 0) + outOfStockProductCount;
                 expiryAtRiskValue = stockMetrics?.ExpiryAtRiskValue ?? 0m;
                 slowMovingStockCount = stockMetrics?.SlowMovingStockCount ?? 0;
                 slowMovingStockValue = stockMetrics?.SlowMovingStockValue ?? 0m;
