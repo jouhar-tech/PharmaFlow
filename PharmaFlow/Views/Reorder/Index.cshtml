@@ -184,7 +184,7 @@
                             }
                             else
                             {
-                                <span class="reorder-current-qty">@item.CurrentQuantity.ToString("0.##") in stock</span>
+                                <span class="reorder-current-qty">@(item.CurrentQuantity <= 0m ? "Out of stock" : $"{item.CurrentQuantity.ToString("0.##")} in stock")</span>
                             }
                         </div>
 
