@@ -134,7 +134,7 @@
             </div>
         </a>
 
-        @if (Model.ProductsExpiringSoonCount > 0 || Model.LowStockCount > 0 || Model.CustomerOutstandingAmount > 0m || Model.SlowMovingStockCount > 0 || Model.RemindersDueCount > 0)
+        @if (Model.ProductsExpiringSoonCount > 0 || Model.LowStockCount > 0 || Model.CustomerOutstandingAmount > 0m || Model.SlowMovingStockCount > 0 || Model.RemindersDueCount > 0 || (Model.PendingSupplierInvoiceCount > 0 && Model.LatestPendingSupplierInvoiceId.HasValue))
         {
             <section class="home-mobile-attention-section" aria-labelledby="homeAttentionHeading">
                 <h2 id="homeAttentionHeading" data-i18n="whatNeedsAttention">What needs your attention</h2>
@@ -201,6 +201,28 @@
                     </a>
                 }
 
+                @if (Model.PendingSupplierInvoiceCount > 0 && Model.LatestPendingSupplierInvoiceId.HasValue)
+                {
+                    <a asp-controller="InvoiceCapture" asp-action="Review" asp-route-id="@Model.LatestPendingSupplierInvoiceId.Value" class="home-mobile-attention-row home-mobile-attention-invoice">
+                        <span class="home-mobile-attention-icon" aria-hidden="true">▤</span>
+                        <span class="home-mobile-attention-copy">
+                            <strong>@Model.PendingSupplierInvoiceCount
+                                @if (Model.PendingSupplierInvoiceCount == 1)
+                                {
+                                    <span data-i18n="supplierInvoiceWaiting">supplier invoice waiting to be saved</span>
+                                }
+                                else
+                                {
+                                    <span data-i18n="supplierInvoicesWaiting">supplier invoices waiting to be saved</span>
+                                }
+                            </strong>
+                            <small>@Model.LatestPendingSupplierInvoiceName</small>
+                        </span>
+                        <span class="home-mobile-attention-view" data-i18n="reviewInvoice">Review invoice</span>
+                        <span class="home-mobile-card-chevron" aria-hidden="true">›</span>
+                    </a>
+                }
+
             </section>
         }
 
@@ -221,18 +243,6 @@
                     <strong data-i18n="createBill">Create Bill</strong>
                 </a>
 
-                @if (Model.PendingSupplierInvoiceCount > 0 && Model.LatestPendingSupplierInvoiceId.HasValue)
-                {
-                    <a class="home-mobile-quick-action home-mobile-quick-action-invoice"
-                       asp-controller="InvoiceCapture"
-                       asp-action="Review"
-                       asp-route-id="@Model.LatestPendingSupplierInvoiceId.Value">
-                        <span class="home-mobile-action-icon" aria-hidden="true">▤</span>
-                        <strong data-i18n="reviewInvoice">Review invoice</strong>
-                        <small data-i18n="pendingInvoiceQuickActionHint">Continue supplier invoice review</small>
-                        <span class="home-mobile-card-chevron home-mobile-quick-action-chevron" aria-hidden="true">›</span>
-                    </a>
-                }
             </div>
         </section>
 
@@ -287,7 +297,7 @@
             <span class="home-desktop-sales-pill">Today <span aria-hidden="true">↗</span></span>
         </a>
 
-        @if (Model.ProductsExpiringSoonCount > 0 || Model.LowStockCount > 0 || Model.CustomerOutstandingAmount > 0m || Model.SlowMovingStockCount > 0 || Model.RemindersDueCount > 0)
+        @if (Model.ProductsExpiringSoonCount > 0 || Model.LowStockCount > 0 || Model.CustomerOutstandingAmount > 0m || Model.SlowMovingStockCount > 0 || Model.RemindersDueCount > 0 || (Model.PendingSupplierInvoiceCount > 0 && Model.LatestPendingSupplierInvoiceId.HasValue))
         {
             <section class="home-desktop-section" aria-labelledby="homeDesktopAttentionHeading">
                 <div class="home-desktop-section-heading">
@@ -364,6 +374,28 @@
                         </a>
                     }
 
+                    @if (Model.PendingSupplierInvoiceCount > 0 && Model.LatestPendingSupplierInvoiceId.HasValue)
+                    {
+                        <a asp-controller="InvoiceCapture" asp-action="Review" asp-route-id="@Model.LatestPendingSupplierInvoiceId.Value" class="home-desktop-attention-row home-desktop-attention-invoice">
+                            <span class="home-desktop-attention-icon" aria-hidden="true">▤</span>
+                            <span class="home-desktop-attention-copy">
+                                <strong>@Model.PendingSupplierInvoiceCount
+                                    @if (Model.PendingSupplierInvoiceCount == 1)
+                                    {
+                                        <span data-i18n="supplierInvoiceWaiting">supplier invoice waiting to be saved</span>
+                                    }
+                                    else
+                                    {
+                                        <span data-i18n="supplierInvoicesWaiting">supplier invoices waiting to be saved</span>
+                                    }
+                                </strong>
+                                <small>@Model.LatestPendingSupplierInvoiceName</small>
+                            </span>
+                            <span class="home-desktop-attention-view" data-i18n="reviewInvoice">Review invoice</span>
+                            <span class="home-desktop-attention-chevron" aria-hidden="true">›</span>
+                        </a>
+                    }
+
                 </div>
             </section>
         }
@@ -395,20 +427,6 @@
                     <span class="home-desktop-action-arrow" aria-hidden="true">›</span>
                 </a>
 
-                @if (Model.PendingSupplierInvoiceCount > 0 && Model.LatestPendingSupplierInvoiceId.HasValue)
-                {
-                    <a class="home-desktop-action home-desktop-action-invoice"
-                       asp-controller="InvoiceCapture"
-                       asp-action="Review"
-                       asp-route-id="@Model.LatestPendingSupplierInvoiceId.Value">
-                        <span class="home-desktop-action-icon" aria-hidden="true">▤</span>
-                        <span>
-                            <strong data-i18n="reviewInvoice">Review invoice</strong>
-                            <small data-i18n="pendingInvoiceQuickActionHint">Continue supplier invoice review</small>
-                        </span>
-                        <span class="home-desktop-action-arrow" aria-hidden="true">›</span>
-                    </a>
-                }
 
             </div>
         </section>
