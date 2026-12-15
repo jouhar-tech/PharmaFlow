@@ -39,22 +39,42 @@ public static class ReorderListStockSynchronizer
         if (outOfStockProducts.Count == 0)
             return 0;
 
-        var productIds = outOfStockProducts
-            .Select(product => product.ProductId)
-            .ToArray();
-
-        var queuedProductIds = await dbContext.ReorderListItems
+        var existingEntries = await dbContext.ReorderListItems
             .AsNoTracking()
-            .Where(item =>
-                item.ProfileId == profileId &&
-                item.ProductId.HasValue &&
-                productIds.Contains(item.ProductId.Value))
-            .Select(item => item.ProductId!.Value)
+            .Where(item => item.ProfileId == profileId)
+            .Select(item => new
+            {
+                item.ProductId,
+                item.CatalogId,
+                item.ProductName,
+                item.Barcode
+            })
             .ToListAsync(cancellationToken);
 
-        var queuedSet = queuedProductIds.ToHashSet();
+        static bool MatchesCatalogEntry(
+            string productName,
+            long? catalogId,
+            string? barcode,
+            long? savedCatalogId,
+            string? savedProductName,
+            string? savedBarcode) =>
+            (catalogId.HasValue && savedCatalogId == catalogId) ||
+            (!string.IsNullOrWhiteSpace(barcode) &&
+                !string.IsNullOrWhiteSpace(savedBarcode) &&
+                string.Equals(barcode.Trim(), savedBarcode.Trim(), StringComparison.OrdinalIgnoreCase)) ||
+            (!string.IsNullOrWhiteSpace(savedProductName) &&
+                string.Equals(productName.Trim(), savedProductName.Trim(), StringComparison.OrdinalIgnoreCase));
+
         var newItems = outOfStockProducts
-            .Where(product => !queuedSet.Contains(product.ProductId))
+            .Where(product => !existingEntries.Any(saved =>
+                saved.ProductId == product.ProductId ||
+                (!saved.ProductId.HasValue && MatchesCatalogEntry(
+                    product.ProductName,
+                    product.CatalogId,
+                    product.Barcode,
+                    saved.CatalogId,
+                    saved.ProductName,
+                    saved.Barcode))))
             .Select(product => new ReorderListItem
             {
                 ProfileId = profileId,
@@ -81,43 +101,27 @@ public static class ReorderListStockSynchronizer
         catch (DbUpdateException)
         {
             // The profile/product unique index protects against two requests
-            // queuing the same product at the same time. Retry only entries that
-            // another request did not already create.
+            // queuing the same product at the same time.
             foreach (var item in newItems)
                 dbContext.Entry(item).State = EntityState.Detached;
 
-            var queuedAfterConflict = await dbContext.ReorderListItems
+            var queuedProductIds = await dbContext.ReorderListItems
                 .AsNoTracking()
-                .Where(item =>
-                    item.ProfileId == profileId &&
-                    item.ProductId.HasValue &&
-                    productIds.Contains(item.ProductId.Value))
+                .Where(item => item.ProfileId == profileId && item.ProductId.HasValue)
                 .Select(item => item.ProductId!.Value)
                 .ToListAsync(cancellationToken);
 
-            var queuedAfterConflictSet = queuedAfterConflict.ToHashSet();
-            var retryItems = outOfStockProducts
-                .Where(product => !queuedAfterConflictSet.Contains(product.ProductId))
-                .Select(product => new ReorderListItem
-                {
-                    ProfileId = profileId,
-                    ProductId = product.ProductId,
-                    CatalogId = product.CatalogId,
-                    ProductName = product.ProductName,
-                    GenericName = product.GenericName,
-                    BrandName = product.BrandName,
-                    Barcode = product.Barcode,
-                    QuantityWhenAdded = 0m,
-                    CreatedAt = DateTime.UtcNow
-                })
+            var queuedSet = queuedProductIds.ToHashSet();
+            var remaining = newItems
+                .Where(item => !queuedSet.Contains(item.ProductId!.Value))
                 .ToList();
 
-            if (retryItems.Count == 0)
+            if (remaining.Count == 0)
                 return 0;
 
-            dbContext.ReorderListItems.AddRange(retryItems);
+            dbContext.ReorderListItems.AddRange(remaining);
             await dbContext.SaveChangesAsync(cancellationToken);
-            return retryItems.Count;
+            return remaining.Count;
         }
     }
 }
