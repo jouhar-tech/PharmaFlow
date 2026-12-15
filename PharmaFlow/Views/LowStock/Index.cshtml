@@ -15,7 +15,7 @@
         <div>
             <span data-i18n="lowStockProducts">Low Stock Products</span>
             <strong>@Model.Count</strong>
-            <small>Products with quantity below 3</small>
+            <small>Products with fewer than 3 usable units, including out-of-stock products</small>
         </div>
     </section>
 
@@ -50,7 +50,7 @@
             <div class="low-stock-modern-empty">
                 <div><svg class="pharma-feature-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m4 7 8-4 8 4-8 4-8-4Z"/><path d="M4 7v10l8 4 8-4V7"/><path d="M12 12v6M9 15h6"/></svg></div>
                 <h2>No low stock products</h2>
-                <p>Products with quantity below 3 will appear here.</p>
+                <p>Products with fewer than 3 usable units or no usable stock will appear here.</p>
             </div>
         }
         else
@@ -64,7 +64,7 @@
                             <div class="low-stock-product-icon">Rx</div>
                             <div class="low-stock-product-heading">
                                 <h2>@item.ProductName</h2>
-                                <span>Batch : @item.BatchNumber</span>
+                                <span>Batch : @(string.IsNullOrWhiteSpace(item.BatchNumber) ? "—" : item.BatchNumber)</span>
                             </div>
                             <a asp-controller="Inventory"
                                asp-action="Details"
@@ -87,7 +87,14 @@
                             </div>
                             <div>
                                 <span>EXPIRY DATE</span>
-                                <strong>@item.ExpiryDate.ToString("dd MMM yyyy")</strong>
+                                @if (item.ExpiryDate.HasValue)
+                                {
+                                    <strong>@item.ExpiryDate.Value.ToString("dd MMM yyyy")</strong>
+                                }
+                                else
+                                {
+                                    <strong>—</strong>
+                                }
                             </div>
                             <div>
                                 <span>SELLING PRICE</span>
@@ -100,7 +107,7 @@
                         </div>
 
                         <div class="low-stock-product-actions">
-                            <span class="low-stock-status-badge">Low stock</span>
+                            <span class="low-stock-status-badge @(item.IsOutOfStock ? "is-out-of-stock" : "")">@(item.IsOutOfStock ? "Out of stock" : "Low stock")</span>
                             <form asp-controller="Reorder"
                                   asp-action="Add"
                                   data-product-id="@item.ProductId"
