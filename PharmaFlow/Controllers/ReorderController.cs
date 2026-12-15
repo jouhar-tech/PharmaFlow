@@ -32,6 +32,13 @@ public sealed class ReorderController : Controller
         if (searchTerm.Length > 100)
             searchTerm = searchTerm[..100];
 
+        // Keep every active product with zero usable stock in the Reorder List.
+        // Entries are stored with a zero baseline and clear automatically on restock.
+        await ReorderListStockSynchronizer.EnsureOutOfStockProductsAreQueuedAsync(
+            _dbContext,
+            profileId,
+            cancellationToken);
+
         var savedItems = await _dbContext.ReorderListItems
             .AsNoTracking()
             .Include(item => item.Product)
