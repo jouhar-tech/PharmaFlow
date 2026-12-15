@@ -121,22 +121,30 @@ public sealed class ReorderController : Controller
         var remainingItems = visibleSavedItems
             .Where(item => !autoRemovedIds.Contains(item.ReorderListItemId))
             .OrderBy(item => item.Product?.ProductName ?? item.ProductName ?? string.Empty)
-            .Select(item => new ReorderListProductViewModel
+            .Select(item =>
             {
-                ReorderListItemId = item.ReorderListItemId,
-                ProductId = item.ProductId,
-                CatalogId = item.CatalogId ?? item.Product?.CatalogId,
-                Source = item.Source,
-                ExternalId = item.ExternalId,
-                ProductName = item.Product?.ProductName ?? item.ProductName ?? "Unnamed product",
-                GenericName = item.Product?.GenericName ?? item.GenericName,
-                BrandName = item.Product?.BrandName ?? item.BrandName,
-                Barcode = item.Product?.Barcode ?? item.Barcode,
-                CurrentQuantity = item.ProductId.HasValue
-                    ? stockTotals.GetValueOrDefault(item.ProductId.Value)
-                    : 0m,
-                QuantityWhenAdded = item.QuantityWhenAdded,
-                AddedAt = item.CreatedAt
+                var matchedInventoryProduct = !item.ProductId.HasValue
+                    ? matchingInventoryProducts.FirstOrDefault(product => MatchesCatalogItem(item, product))
+                    : null;
+                var linkedProductId = item.ProductId ?? matchedInventoryProduct?.ProductId;
+
+                return new ReorderListProductViewModel
+                {
+                    ReorderListItemId = item.ReorderListItemId,
+                    ProductId = linkedProductId,
+                    CatalogId = item.CatalogId ?? item.Product?.CatalogId ?? matchedInventoryProduct?.CatalogId,
+                    Source = item.Source,
+                    ExternalId = item.ExternalId,
+                    ProductName = item.Product?.ProductName ?? matchedInventoryProduct?.ProductName ?? item.ProductName ?? "Unnamed product",
+                    GenericName = item.Product?.GenericName ?? item.GenericName,
+                    BrandName = item.Product?.BrandName ?? item.BrandName,
+                    Barcode = item.Product?.Barcode ?? item.Barcode ?? matchedInventoryProduct?.Barcode,
+                    CurrentQuantity = linkedProductId.HasValue
+                        ? stockTotals.GetValueOrDefault(linkedProductId.Value)
+                        : 0m,
+                    QuantityWhenAdded = item.QuantityWhenAdded,
+                    AddedAt = item.CreatedAt
+                };
             })
             .ToList();
 
