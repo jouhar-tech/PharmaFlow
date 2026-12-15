@@ -11,7 +11,7 @@ public sealed class LowStockViewModel
 public sealed class LowStockItemViewModel
 {
     public long ProductId { get; init; }
-    public long BatchId { get; init; }
+    public long? BatchId { get; init; }
     public long? CatalogId { get; init; }
     public long? ReorderListItemId { get; init; }
     public bool IsInReorderList => ReorderListItemId.HasValue;
@@ -21,7 +21,8 @@ public sealed class LowStockItemViewModel
     public string? Barcode { get; init; }
     public string BatchNumber { get; init; } = string.Empty;
     public decimal Quantity { get; init; }
-    public DateOnly ExpiryDate { get; init; }
+    public DateOnly? ExpiryDate { get; init; }
     public decimal SellingUnitPrice { get; init; }
     public decimal StockValue { get; init; }
+    public bool IsOutOfStock { get; init; }
 }

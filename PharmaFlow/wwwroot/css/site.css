@@ -2732,6 +2732,10 @@ body.theme-dark .inventory-total-value-copy small { color:#a9c2bf; }
   display:inline-flex; margin-top:.55rem; padding:.22rem .42rem;
   border-radius:999px; background:#fef3c7; color:#a16207; font-size:.52rem; font-weight:850;
 }
+.low-stock-status-badge.is-out-of-stock {
+  background:#fee2e2;
+  color:#b91c1c;
+}
 .low-stock-modern-empty {
   padding:2.4rem 1rem; border:1px solid #e5eaf2; border-radius:1rem;
   background:#fff; text-align:center;
