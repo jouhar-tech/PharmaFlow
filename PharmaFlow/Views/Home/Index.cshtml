@@ -203,7 +203,7 @@
 
                 @if (Model.PendingSupplierInvoiceCount > 0 && Model.LatestPendingSupplierInvoiceId.HasValue)
                 {
-                    <a asp-controller="InvoiceCapture" asp-action="Review" asp-route-id="@Model.LatestPendingSupplierInvoiceId.Value" class="home-mobile-attention-row home-mobile-attention-invoice">
+                    <a asp-controller="InvoiceCapture" asp-action="BatchReview" class="home-mobile-attention-row home-mobile-attention-invoice">
                         <span class="home-mobile-attention-icon" aria-hidden="true">▤</span>
                         <span class="home-mobile-attention-copy">
                             <strong>@Model.PendingSupplierInvoiceCount
@@ -376,7 +376,7 @@
 
                     @if (Model.PendingSupplierInvoiceCount > 0 && Model.LatestPendingSupplierInvoiceId.HasValue)
                     {
-                        <a asp-controller="InvoiceCapture" asp-action="Review" asp-route-id="@Model.LatestPendingSupplierInvoiceId.Value" class="home-desktop-attention-row home-desktop-attention-invoice">
+                        <a asp-controller="InvoiceCapture" asp-action="BatchReview" class="home-desktop-attention-row home-desktop-attention-invoice">
                             <span class="home-desktop-attention-icon" aria-hidden="true">▤</span>
                             <span class="home-desktop-attention-copy">
                                 <strong>@Model.PendingSupplierInvoiceCount

@@ -75,6 +75,18 @@ public sealed class NotificationsController : Controller
             })
             .SingleOrDefaultAsync(cancellationToken);
 
+        var outOfStockProductCount = await _db.Products
+            .AsNoTracking()
+            .CountAsync(product =>
+                product.ProfileId == profileId &&
+                product.IsActive &&
+                !product.Batches.Any(batch =>
+                    batch.IsActive &&
+                    !batch.IsQuarantined &&
+                    batch.QuantityOnHand > 0m),
+                cancellationToken);
+        var lowStockCount = (stockStats?.LowStockCount ?? 0) + outOfStockProductCount;
+
         if ((stockStats?.ExpiredCount ?? 0) > 0)
         {
             alerts.Add(new NotificationCenterItemViewModel
@@ -109,7 +121,7 @@ public sealed class NotificationsController : Controller
             });
         }
 
-        if ((stockStats?.LowStockCount ?? 0) > 0)
+        if (lowStockCount > 0)
         {
             alerts.Add(new NotificationCenterItemViewModel
             {
@@ -119,8 +131,8 @@ public sealed class NotificationsController : Controller
                 SeverityLabel = "Warning",
                 Icon = "↓",
                 Title = "Low stock",
-                Message = $"{stockStats!.LowStockCount:N0} batch(es) have fewer than 3 units remaining. Check availability and prepare a reorder.",
-                AffectedCount = stockStats.LowStockCount,
+                Message = $"{lowStockCount:N0} product(s) have fewer than 3 usable units or are out of stock. Check availability and prepare a reorder.",
+                AffectedCount = lowStockCount,
                 ActionLabel = "Open low stock",
                 ActionUrl = Url.Action("Index", "LowStock") ?? "/LowStock"
             });
@@ -231,7 +243,7 @@ public sealed class NotificationsController : Controller
             .AsNoTracking()
             .CountAsync(invoice =>
                 invoice.ProfileId == profileId &&
-                invoice.Status == "draft",
+                invoice.Status.ToLower() == "draft",
                 cancellationToken);
 
         if (draftInvoiceCount > 0)
@@ -240,7 +252,7 @@ public sealed class NotificationsController : Controller
                 .AsNoTracking()
                 .Where(invoice =>
                     invoice.ProfileId == profileId &&
-                    invoice.Status == "draft")
+                    invoice.Status.ToLower() == "draft")
                 .OrderByDescending(invoice => invoice.UpdatedAt)
                 .Select(invoice => new { invoice.ImportId, invoice.OriginalFileName, invoice.DistributorName })
                 .FirstOrDefaultAsync(cancellationToken);
@@ -261,10 +273,10 @@ public sealed class NotificationsController : Controller
                     Title = "Supplier invoice waiting to be saved",
                     Message = draftInvoiceCount == 1
                         ? $"The supplier invoice {sourceName} is still a draft. Review the extracted rows and save it to stock when correct."
-                        : $"{draftInvoiceCount:N0} supplier invoice draft(s) are waiting for review. Open the latest draft to continue.",
+                        : $"{draftInvoiceCount:N0} supplier invoice draft(s) are waiting for review. Open the pending invoice list to review or cancel each draft.",
                     AffectedCount = draftInvoiceCount,
                     ActionLabel = "Review invoice",
-                    ActionUrl = Url.Action("Review", "InvoiceCapture", new { id = latestDraft.ImportId }) ?? $"/InvoiceCapture/Review?id={latestDraft.ImportId}"
+                    ActionUrl = Url.Action("BatchReview", "InvoiceCapture") ?? "/InvoiceCapture/BatchReview"
                 });
             }
         }

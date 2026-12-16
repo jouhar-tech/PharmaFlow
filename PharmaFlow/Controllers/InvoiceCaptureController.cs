@@ -646,19 +646,24 @@ public sealed class InvoiceCaptureController : Controller
             .Take(20)
             .ToList();
 
-        if (parsedIds.Count == 0)
-            return RedirectToAction(nameof(Review));
-
-        var imports = await _dbContext.InvoiceImports
+        var query = _dbContext.InvoiceImports
             .AsNoTracking()
-            .Include(item => item.Items)
             .Where(item =>
                 item.ProfileId == profileId &&
-                parsedIds.Contains(item.ImportId))
+                item.Status.ToLower() == "draft");
+
+        if (parsedIds.Count > 0)
+            query = query.Where(item => parsedIds.Contains(item.ImportId));
+
+        var imports = await query
+            .OrderByDescending(item => item.UpdatedAt)
             .Select(item => new InvoiceBatchReviewItemViewModel
             {
                 ImportId = item.ImportId,
                 InvoiceNumber = 0,
+                SupplierInvoiceNumber = item.InvoiceNumber,
+                DistributorName = item.DistributorName,
+                InvoiceDate = item.InvoiceDate,
                 OriginalFileName = item.OriginalFileName,
                 SourceType = item.SourceType,
                 OcrConfidence = item.OcrConfidence,
@@ -667,8 +672,10 @@ public sealed class InvoiceCaptureController : Controller
             })
             .ToListAsync(cancellationToken);
 
+        if (parsedIds.Count > 0)
+            imports = imports.OrderBy(item => parsedIds.IndexOf(item.ImportId)).ToList();
+
         imports = imports
-            .OrderBy(item => parsedIds.IndexOf(item.ImportId))
             .Select((item, index) =>
             {
                 item.InvoiceNumber = index + 1;
@@ -676,7 +683,7 @@ public sealed class InvoiceCaptureController : Controller
             })
             .ToList();
 
-        ViewData["Title"] = "Review Invoices";
+        ViewData["Title"] = "Pending Supplier Invoices";
         return View(new InvoiceBatchReviewViewModel
         {
             Invoices = imports
@@ -703,6 +710,70 @@ public sealed class InvoiceCaptureController : Controller
 
         var model = await BuildReviewModelAsync(import, cancellationToken);
         return View(model);
+    }
+
+    [HttpPost]
+    [ValidateAntiForgeryToken]
+    public async Task<IActionResult> Cancel(long id, CancellationToken cancellationToken)
+    {
+        if (!TryGetProfileId(out var profileId))
+            return Unauthorized();
+
+        var import = await _dbContext.InvoiceImports
+            .FirstOrDefaultAsync(
+                item => item.ImportId == id && item.ProfileId == profileId,
+                cancellationToken);
+
+        if (import is null)
+            return NotFound();
+
+        if (!string.Equals(import.Status, "draft", StringComparison.OrdinalIgnoreCase))
+        {
+            TempData["InvoiceActionError"] =
+                "Only unsaved supplier invoice drafts can be cancelled. Saved stock was not changed.";
+            return RedirectToAction(nameof(Review), new { id = import.ImportId });
+        }
+
+        if (!string.IsNullOrWhiteSpace(import.StoragePath))
+        {
+            try
+            {
+                await _storageService.DeleteAsync(import.StoragePath, cancellationToken);
+            }
+            catch (Exception storageException)
+            {
+                _logger.LogError(
+                    storageException,
+                    "Could not delete stored scan for cancelled invoice draft {ImportId}.",
+                    import.ImportId);
+                TempData["InvoiceActionError"] =
+                    "The scanned invoice file could not be deleted. The draft was kept; please try cancelling again.";
+                return RedirectToAction(nameof(Review), new { id = import.ImportId });
+            }
+        }
+
+        try
+        {
+            // InvoiceImport.Items are configured with cascade delete. Removing this
+            // draft deletes its extracted rows too; inventory batches are untouched.
+            _dbContext.InvoiceImports.Remove(import);
+            await _dbContext.SaveChangesAsync(cancellationToken);
+
+            TempData["InvoiceActionMessage"] =
+                "The scanned supplier invoice was cancelled and deleted. No stock was changed.";
+            return RedirectToAction(nameof(BatchReview));
+        }
+        catch (Exception deleteException)
+        {
+            _logger.LogError(
+                deleteException,
+                "Could not delete invoice draft {ImportId} for profile {ProfileId}.",
+                import.ImportId,
+                profileId);
+            TempData["InvoiceActionError"] =
+                "The invoice draft could not be deleted. Please refresh and try again.";
+            return RedirectToAction(nameof(BatchReview));
+        }
     }
 
     [HttpPost]

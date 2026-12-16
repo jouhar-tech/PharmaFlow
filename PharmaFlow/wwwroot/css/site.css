@@ -20447,3 +20447,135 @@ body.theme-dark .expiry-product-card-link:hover .product-card-chevron {
     font-size: .76rem;
   }
 }
+
+
+/* Pending supplier invoice list actions and invoice-review cancellation controls. */
+.invoice-batch-review-actions {
+  display: inline-flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: .45rem;
+  flex-wrap: wrap;
+}
+
+.invoice-batch-review-actions form {
+  margin: 0;
+}
+
+.invoice-batch-review-cancel {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 64px;
+  min-height: 38px;
+  padding: 0 .7rem;
+  border: 1px solid #fecaca;
+  border-radius: .65rem;
+  background: #fff7f7;
+  color: #b42332;
+  font-size: .7rem;
+  font-weight: 800;
+}
+
+.invoice-batch-review-cancel:hover {
+  border-color: #fca5a5;
+  background: #feecec;
+}
+
+.invoice-batch-review-header h1 {
+  overflow-wrap: anywhere;
+}
+
+.invoice-batch-review-main span {
+  overflow-wrap: anywhere;
+}
+
+.invoice-review-header-actions {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: .55rem;
+  flex-wrap: wrap;
+}
+
+.invoice-review-header-actions form {
+  margin: 0;
+}
+
+.invoice-review-cancel-button {
+  min-height: 40px;
+  font-size: .72rem;
+  font-weight: 800;
+}
+
+@media (max-width: 767.98px) {
+  .invoice-batch-review-card {
+    grid-template-columns: 34px minmax(0, 1fr);
+    align-items: start;
+    gap: .58rem;
+    padding: .72rem;
+  }
+
+  .invoice-batch-review-index {
+    width: 34px;
+    height: 34px;
+  }
+
+  .invoice-batch-review-main strong {
+    font-size: .84rem;
+    line-height: 1.28;
+  }
+
+  .invoice-batch-review-main span {
+    font-size: .7rem;
+    line-height: 1.3;
+  }
+
+  .invoice-batch-review-main small {
+    font-size: .62rem;
+    line-height: 1.35;
+  }
+
+  .invoice-batch-review-actions {
+    grid-column: 2;
+    justify-content: flex-start;
+    width: 100%;
+    margin-top: .1rem;
+  }
+
+  .invoice-batch-review-actions .invoice-batch-review-open,
+  .invoice-batch-review-actions .invoice-batch-review-cancel {
+    min-width: 76px;
+    min-height: 36px;
+    padding: 0 .72rem;
+    font-size: .68rem;
+  }
+
+  .invoice-review-header {
+    align-items: flex-start;
+    flex-direction: column;
+  }
+
+  .invoice-review-header-actions {
+    width: 100%;
+    justify-content: flex-start;
+  }
+
+  .invoice-review-header-actions > a,
+  .invoice-review-header-actions .invoice-review-cancel-button {
+    min-height: 38px;
+    padding: .45rem .7rem;
+    font-size: .7rem;
+  }
+}
+
+body.theme-dark .invoice-batch-review-cancel {
+  border-color: #73353d;
+  background: #2a1d25;
+  color: #fda4af;
+}
+
+body.theme-dark .invoice-batch-review-cancel:hover {
+  border-color: #9f4650;
+  background: #3a2029;
+}
