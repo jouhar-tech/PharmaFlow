@@ -18,13 +18,15 @@ public sealed class InventoryAddItemViewModel
     [Display(Name = "Batch No")]
     public string? BatchNumber { get; set; }
 
-    [Range(0.01, 999999999, ErrorMessage = "Quantity must be greater than 0.")]
+    [Required(ErrorMessage = "Quantity is required.")]
+    [Range(typeof(decimal), "0.01", "999999999", ErrorMessage = "Quantity must be greater than 0.")]
     [Display(Name = "Quantity")]
-    public decimal Quantity { get; set; }
+    public decimal? Quantity { get; set; }
 
-    [Range(0.01, 999999999, ErrorMessage = "MRP must be greater than 0.")]
+    [Required(ErrorMessage = "Selling price is required.")]
+    [Range(typeof(decimal), "0.01", "999999999", ErrorMessage = "Selling price must be greater than 0.")]
     [Display(Name = "MRP / Selling Price")]
-    public decimal Mrp { get; set; }
+    public decimal? Mrp { get; set; }
 
     [Range(0, 999999999, ErrorMessage = "Purchase price must be zero or a valid positive amount.")]
     [Display(Name = "Purchase Price")]
