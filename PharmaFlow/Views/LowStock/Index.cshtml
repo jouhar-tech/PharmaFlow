@@ -58,7 +58,7 @@
             <div class="low-stock-products-grid">
                 @foreach (var item in Model.Items)
                 {
-                    <article class="low-stock-product-card"
+                    <article class="low-stock-product-card product-list-row-card"
                              data-search-text="@($"{item.ProductName} {item.GenericName} {item.BrandName} {item.BatchNumber} {item.Barcode}")">
                         <div class="low-stock-product-card-top">
                             <div class="low-stock-product-icon">Rx</div>
