@@ -243,7 +243,7 @@ public sealed class NotificationsController : Controller
             .AsNoTracking()
             .CountAsync(invoice =>
                 invoice.ProfileId == profileId &&
-                invoice.Status == "draft",
+                invoice.Status.ToLower() == "draft",
                 cancellationToken);
 
         if (draftInvoiceCount > 0)
@@ -252,7 +252,7 @@ public sealed class NotificationsController : Controller
                 .AsNoTracking()
                 .Where(invoice =>
                     invoice.ProfileId == profileId &&
-                    invoice.Status == "draft")
+                    invoice.Status.ToLower() == "draft")
                 .OrderByDescending(invoice => invoice.UpdatedAt)
                 .Select(invoice => new { invoice.ImportId, invoice.OriginalFileName, invoice.DistributorName })
                 .FirstOrDefaultAsync(cancellationToken);
@@ -273,7 +273,7 @@ public sealed class NotificationsController : Controller
                     Title = "Supplier invoice waiting to be saved",
                     Message = draftInvoiceCount == 1
                         ? $"The supplier invoice {sourceName} is still a draft. Review the extracted rows and save it to stock when correct."
-                        : $"{draftInvoiceCount:N0} supplier invoice draft(s) are waiting for review. Open the latest draft to continue.",
+                        : $"{draftInvoiceCount:N0} supplier invoice draft(s) are waiting for review. Open the pending invoice list to review or cancel each draft.",
                     AffectedCount = draftInvoiceCount,
                     ActionLabel = "Review invoice",
                     ActionUrl = Url.Action("BatchReview", "InvoiceCapture") ?? "/InvoiceCapture/BatchReview"
