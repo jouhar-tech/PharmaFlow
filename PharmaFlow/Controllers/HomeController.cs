@@ -193,36 +193,28 @@ namespace PharmaFlow.Controllers
                         reminder.ReminderDate.Value <= today,
                         cancellationToken);
 
-                pendingSupplierInvoiceCount = await _dbContext.InvoiceImports
+                var pendingDrafts = await _dbContext.InvoiceImports
                     .AsNoTracking()
-                    .CountAsync(invoice =>
+                    .Where(invoice =>
                         invoice.ProfileId == profileId &&
-                        invoice.Status == "draft",
-                        cancellationToken);
-
-                if (pendingSupplierInvoiceCount > 0)
-                {
-                    var latestDraft = await _dbContext.InvoiceImports
-                        .AsNoTracking()
-                        .Where(invoice =>
-                            invoice.ProfileId == profileId &&
-                            invoice.Status == "draft")
-                        .OrderByDescending(invoice => invoice.UpdatedAt)
-                        .Select(invoice => new
-                        {
-                            invoice.ImportId,
-                            invoice.DistributorName,
-                            invoice.OriginalFileName
-                        })
-                        .FirstOrDefaultAsync(cancellationToken);
-
-                    if (latestDraft is not null)
+                        invoice.Status.ToLower() == "draft")
+                    .OrderByDescending(invoice => invoice.UpdatedAt)
+                    .Select(invoice => new
                     {
-                        latestPendingSupplierInvoiceId = latestDraft.ImportId;
-                        latestPendingSupplierInvoiceName = string.IsNullOrWhiteSpace(latestDraft.DistributorName)
-                            ? latestDraft.OriginalFileName
-                            : latestDraft.DistributorName;
-                    }
+                        invoice.ImportId,
+                        invoice.DistributorName,
+                        invoice.OriginalFileName
+                    })
+                    .ToListAsync(cancellationToken);
+
+                pendingSupplierInvoiceCount = pendingDrafts.Count;
+                var latestDraft = pendingDrafts.FirstOrDefault();
+                if (latestDraft is not null)
+                {
+                    latestPendingSupplierInvoiceId = latestDraft.ImportId;
+                    latestPendingSupplierInvoiceName = string.IsNullOrWhiteSpace(latestDraft.DistributorName)
+                        ? latestDraft.OriginalFileName
+                        : latestDraft.DistributorName;
                 }
 
             }
