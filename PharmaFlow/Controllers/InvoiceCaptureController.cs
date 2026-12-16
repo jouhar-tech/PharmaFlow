@@ -646,19 +646,24 @@ public sealed class InvoiceCaptureController : Controller
             .Take(20)
             .ToList();
 
-        if (parsedIds.Count == 0)
-            return RedirectToAction(nameof(Review));
-
-        var imports = await _dbContext.InvoiceImports
+        var query = _dbContext.InvoiceImports
             .AsNoTracking()
-            .Include(item => item.Items)
             .Where(item =>
                 item.ProfileId == profileId &&
-                parsedIds.Contains(item.ImportId))
+                item.Status.ToLower() == "draft");
+
+        if (parsedIds.Count > 0)
+            query = query.Where(item => parsedIds.Contains(item.ImportId));
+
+        var imports = await query
+            .OrderByDescending(item => item.UpdatedAt)
             .Select(item => new InvoiceBatchReviewItemViewModel
             {
                 ImportId = item.ImportId,
                 InvoiceNumber = 0,
+                SupplierInvoiceNumber = item.InvoiceNumber,
+                DistributorName = item.DistributorName,
+                InvoiceDate = item.InvoiceDate,
                 OriginalFileName = item.OriginalFileName,
                 SourceType = item.SourceType,
                 OcrConfidence = item.OcrConfidence,
@@ -667,8 +672,10 @@ public sealed class InvoiceCaptureController : Controller
             })
             .ToListAsync(cancellationToken);
 
+        if (parsedIds.Count > 0)
+            imports = imports.OrderBy(item => parsedIds.IndexOf(item.ImportId)).ToList();
+
         imports = imports
-            .OrderBy(item => parsedIds.IndexOf(item.ImportId))
             .Select((item, index) =>
             {
                 item.InvoiceNumber = index + 1;
@@ -676,7 +683,7 @@ public sealed class InvoiceCaptureController : Controller
             })
             .ToList();
 
-        ViewData["Title"] = "Review Invoices";
+        ViewData["Title"] = "Pending Supplier Invoices";
         return View(new InvoiceBatchReviewViewModel
         {
             Invoices = imports
