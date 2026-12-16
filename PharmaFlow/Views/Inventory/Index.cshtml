@@ -94,7 +94,7 @@
             <div id="inventoryProductsGrid" class="inventory-products-grid">
                 @foreach (var item in Model.Items)
                 {
-                    <article class="inventory-product-card"
+                    <article class="inventory-product-card product-list-row-card"
                              data-filter-low="@(item.IsLowStock ? "true" : "false")"
                              data-filter-expiring="@(item.IsExpiring ? "true" : "false")"
                              data-search-text="@($"{item.ProductName} {item.GenericName} {item.BrandName} {item.BatchNumber} {item.Barcode}")">
