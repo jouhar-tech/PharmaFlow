@@ -1,7 +1,8 @@
 @model PharmaFlow.Models.ViewModels.InvoiceBatchReviewViewModel
 
 @{
-    ViewData["Title"] = "Review Invoices";
+    ViewData["Title"] = "Pending Supplier Invoices";
+    const string cancelConfirmation = "Cancel this scanned invoice? This will permanently delete the draft and its extracted rows. No stock will be changed.";
 }
 
 <div class="invoice-batch-review-page">
@@ -14,47 +15,85 @@
         </a>
         <div>
             <span class="section-kicker">Invoice Capture</span>
-            <h1>Review Invoices</h1>
-            <p>@Model.Invoices.Count invoice@(Model.Invoices.Count == 1 ? "" : "s") captured and analyzed.</p>
+            <h1>Pending supplier invoices</h1>
+            <p>@Model.Invoices.Count invoice@(Model.Invoices.Count == 1 ? "" : "s") waiting to be saved to stock.</p>
         </div>
     </header>
+
+    @if (TempData["InvoiceActionMessage"] is string invoiceActionMessage)
+    {
+        <div class="invoice-review-alert invoice-review-alert-success" role="status">
+            @invoiceActionMessage
+        </div>
+    }
+    @if (TempData["InvoiceActionError"] is string invoiceActionError)
+    {
+        <div class="invoice-review-alert invoice-review-alert-error" role="alert">
+            @invoiceActionError
+        </div>
+    }
 
     <main class="invoice-batch-review-content">
         @if (Model.Invoices.Count == 0)
         {
             <section class="invoice-batch-review-empty">
-                <strong>No captured invoices found</strong>
-                <span>Return to the dashboard and capture the invoices again.</span>
+                <strong>No pending supplier invoices</strong>
+                <span>Every scanned invoice has been saved or cancelled. New scans will appear here until they are reviewed.</span>
                 <a asp-controller="Home" asp-action="Index" class="btn btn-primary">Back to Dashboard</a>
             </section>
         }
         else
         {
-            <section class="invoice-batch-review-list" aria-label="Captured invoices">
+            <section class="invoice-batch-review-list" aria-label="Pending supplier invoices">
                 @foreach (var invoice in Model.Invoices)
                 {
+                    var supplierName = string.IsNullOrWhiteSpace(invoice.DistributorName)
+                        ? "Supplier not identified"
+                        : invoice.DistributorName;
+
                     <article class="invoice-batch-review-card">
                         <div class="invoice-batch-review-index">@invoice.InvoiceNumber</div>
 
                         <div class="invoice-batch-review-main">
-                            <strong>Invoice @invoice.InvoiceNumber</strong>
+                            <strong>@supplierName</strong>
+                            @if (!string.IsNullOrWhiteSpace(invoice.SupplierInvoiceNumber))
+                            {
+                                <span>Invoice No: @invoice.SupplierInvoiceNumber</span>
+                            }
                             <span>@invoice.OriginalFileName</span>
-                            <small>@invoice.ItemCount items · OCR @invoice.OcrConfidence.ToString("0")%</small>
+                            <small>
+                                @invoice.ItemCount item(s)
+                                @if (invoice.InvoiceDate.HasValue)
+                                {
+                                    <text> · @invoice.InvoiceDate.Value.ToString("dd MMM yyyy")</text>
+                                }
+                                · @invoice.SourceType · OCR @invoice.OcrConfidence.ToString("0")%
+                            </small>
                         </div>
 
-                        <a class="invoice-batch-review-open"
-                           asp-controller="InvoiceCapture"
-                           asp-action="Review"
-                           asp-route-id="@invoice.ImportId">
-                            Review
-                        </a>
+                        <div class="invoice-batch-review-actions">
+                            <a class="invoice-batch-review-open"
+                               asp-controller="InvoiceCapture"
+                               asp-action="Review"
+                               asp-route-id="@invoice.ImportId">
+                                Review
+                            </a>
+                            <form asp-controller="InvoiceCapture"
+                                  asp-action="Cancel"
+                                  method="post"
+                                  onsubmit="return confirm('@cancelConfirmation');">
+                                @Html.AntiForgeryToken()
+                                <input type="hidden" name="id" value="@invoice.ImportId" />
+                                <button type="submit" class="invoice-batch-review-cancel">Cancel</button>
+                            </form>
+                        </div>
                     </article>
                 }
             </section>
 
             <section class="invoice-batch-review-note">
-                <strong>Review each invoice before saving stock.</strong>
-                <span>Open each invoice above, verify Product, Batch, Expiry and Quantity, then save its stock.</span>
+                <strong>Review every invoice before saving stock.</strong>
+                <span>Each scan is a separate draft. Review and save the correct invoices; cancel any unwanted scan. Nothing changes in stock until you select Save Stock.</span>
             </section>
         }
     </main>
