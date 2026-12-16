@@ -12,8 +12,28 @@
             <h1 class="dashboard-title" data-i18n="reviewInvoice">Review invoice</h1>
             <p class="dashboard-subtitle" data-i18n="reviewInvoiceSubtitle">Check Product Name, Batch No, Expiry Date and Qty before stock is added.</p>
         </div>
-        <a asp-controller="Home" asp-action="Index" class="btn btn-light border" data-i18n="backToDashboard">Back to dashboard</a>
+        <div class="invoice-review-header-actions">
+            <a asp-controller="InvoiceCapture" asp-action="BatchReview" class="btn btn-light border">Pending invoices</a>
+            @if (canEdit)
+            {
+                <form asp-controller="InvoiceCapture"
+                      asp-action="Cancel"
+                      method="post"
+                      onsubmit="return confirm('Cancel this scanned invoice? This will permanently delete the draft and its extracted rows. No stock will be changed.');">
+                    @Html.AntiForgeryToken()
+                    <input type="hidden" name="id" value="@Model.ImportId" />
+                    <button type="submit" class="btn btn-outline-danger invoice-review-cancel-button">Cancel invoice</button>
+                </form>
+            }
+        </div>
     </div>
+
+    @if (TempData["InvoiceActionError"] is string invoiceActionError)
+    {
+        <div class="invoice-review-alert invoice-review-alert-error" role="alert">
+            @invoiceActionError
+        </div>
+    }
 
     @if (!string.IsNullOrWhiteSpace(Model.ErrorMessage))
     {
