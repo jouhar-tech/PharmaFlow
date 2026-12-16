@@ -109,6 +109,7 @@
                                     <h2>@item.ProductName</h2>
                                     <span>Batch : @item.BatchNumber</span>
                                 </div>
+                                <span class="product-card-chevron" aria-hidden="true">›</span>
                             </div>
 
                             <div class="inventory-product-details">
@@ -136,7 +137,6 @@
                             {
                                 <span class="inventory-status-badge expiring">Expiring soon</span>
                             }
-                            <span class="product-card-chevron" aria-hidden="true">›</span>
                         </a>
 
                         @if (item.IsLowStock)
