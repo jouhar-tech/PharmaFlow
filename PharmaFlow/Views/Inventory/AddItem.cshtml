@@ -97,28 +97,14 @@
 
                 <div class="inventory-details-v2-grid">
                     <label class="inventory-details-v2-field">
-                        <span>Quantity <b>*</b></span>
-                        <input asp-for="Quantity"
-                               type="number"
-                               min="0.01"
-                               max="999999999"
-                               step="0.01"
-                               inputmode="decimal"
-                               placeholder="0"
-                               required />
-                        <span asp-validation-for="Quantity" class="inventory-add-v2-error"></span>
-                    </label>
-
-                    <label class="inventory-details-v2-field">
                         <span>Expiry Date <b>*</b></span>
                         <input asp-for="ExpiryDate"
                                type="date"
                                min="@today.ToString("yyyy-MM-dd")"
                                value="@((Model.ExpiryDate == default ? defaultExpiry : Model.ExpiryDate).ToString("yyyy-MM-dd"))"
                                required />
-                        <span asp-validation-for="ExpiryDate" class="inventory-add-v2-help">
-                            Default: @defaultExpiry.ToString("dd MMM yyyy")
-                        </span>
+                        <small class="inventory-add-v2-help">Default: @defaultExpiry.ToString("dd MMM yyyy")</small>
+                        <span asp-validation-for="ExpiryDate" class="inventory-add-v2-error"></span>
                     </label>
                 </div>
             </section>
@@ -133,6 +119,19 @@
                 </div>
 
                 <div class="inventory-details-v2-grid">
+                    <label class="inventory-details-v2-field">
+                        <span>Quantity <b>*</b></span>
+                        <input asp-for="Quantity"
+                               type="number"
+                               min="0.01"
+                               max="999999999"
+                               step="0.01"
+                               inputmode="decimal"
+                               placeholder="0"
+                               required />
+                        <span asp-validation-for="Quantity" class="inventory-add-v2-error"></span>
+                    </label>
+
                     <label class="inventory-details-v2-field inventory-details-v2-money-field">
                         <span>MRP / Selling Price <b>*</b></span>
                         <span class="inventory-details-v2-input-wrap">
