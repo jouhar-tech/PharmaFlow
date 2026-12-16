@@ -1,26 +1,21 @@
 @model PharmaFlow.Models.ViewModels.ExpiryProductItemViewModel
 
-<article class="expiry-product-card product-list-row-card"
-    data-days-left="@Model.DaysLeft"
-    data-search-text="@($"{Model.ProductName} {Model.BatchNumber}")">
+<a asp-controller="Inventory"
+   asp-action="Details"
+   asp-route-productId="@Model.ProductId"
+   asp-route-batchId="@Model.BatchId"
+   asp-route-returnTo="expiry"
+   class="expiry-product-card product-list-row-card expiry-product-card-link"
+   aria-label="View full details for @Model.ProductName"
+   data-days-left="@Model.DaysLeft"
+   data-search-text="@($"{Model.ProductName} {Model.BatchNumber}")">
     <div class="expiry-product-card-top">
         <div class="expiry-product-icon"><svg class="pharma-feature-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7 21a5 5 0 0 1 0-10h3a5 5 0 0 1 0 10H7Z"/><path d="m8 11 7-7a4.95 4.95 0 1 1 7 7l-7 7"/><path d="m11 8 5 5"/></svg></div>
         <div class="expiry-product-heading">
             <h3>@Model.ProductName</h3>
             <span><span data-i18n="batchNumber">Batch</span>: @Model.BatchNumber</span>
         </div>
-        <a asp-controller="Inventory"
-           asp-action="Details"
-           asp-route-productId="@Model.ProductId"
-           asp-route-batchId="@Model.BatchId"
-           asp-route-returnTo="expiry"
-           class="expiry-product-edit"
-           data-i18n="edit"
-           aria-label="Edit product"
-           title="Edit product">
-            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 20h9"></path><path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L8 18l-4 1 1-4Z"></path></svg>
-            <span>Edit</span>
-        </a>
+        <span class="product-card-chevron" aria-hidden="true">›</span>
     </div>
 
     <div class="expiry-product-details">
@@ -41,5 +36,4 @@
             <strong>₹ @Model.TotalValue.ToString("N2", System.Globalization.CultureInfo.GetCultureInfo("en-IN"))</strong>
         </div>
     </div>
-
-</article>
+</a>
