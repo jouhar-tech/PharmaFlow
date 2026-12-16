@@ -216,9 +216,20 @@ public sealed class PharmaFlowPushNotificationService : IPharmaFlowPushNotificat
             })
             .SingleOrDefaultAsync(cancellationToken);
 
+        var outOfStockProductCount = await _db.Products
+            .AsNoTracking()
+            .CountAsync(product =>
+                product.ProfileId == profileId &&
+                product.IsActive &&
+                !product.Batches.Any(batch =>
+                    batch.IsActive &&
+                    !batch.IsQuarantined &&
+                    batch.QuantityOnHand > 0m),
+                cancellationToken);
+
         return stats is null
-            ? (0, 0m, 0)
-            : (stats.ExpiringCount, stats.ExpiringValue, stats.LowStockCount);
+            ? (0, 0m, outOfStockProductCount)
+            : (stats.ExpiringCount, stats.ExpiringValue, stats.LowStockCount + outOfStockProductCount);
     }
 
     private async Task<bool> HasActiveSubscriptionAsync(
