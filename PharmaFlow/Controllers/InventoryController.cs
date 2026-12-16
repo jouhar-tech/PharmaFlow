@@ -158,7 +158,7 @@ public sealed class InventoryController : Controller
                 return NotFound();
 
             model.ProductName = product.ProductName;
-            model.Mrp = product.LatestMrp.GetValueOrDefault();
+            model.Mrp = product.LatestMrp is > 0m ? product.LatestMrp : null;
             model.PurchaseUnitPrice = product.LatestPurchasePrice;
         }
         else if (catalogId.HasValue ||
@@ -218,7 +218,7 @@ public sealed class InventoryController : Controller
                 model.ExternalSource = null;
                 model.ExternalId = null;
                 model.ProductName = existingProduct.ProductName;
-                model.Mrp = latestBatch?.SellingUnitPrice ?? 0m;
+                model.Mrp = latestBatch?.SellingUnitPrice is > 0m ? latestBatch.SellingUnitPrice : null;
                 model.PurchaseUnitPrice = latestBatch?.PurchaseUnitPrice;
             }
             else
@@ -288,11 +288,11 @@ public sealed class InventoryController : Controller
         if (model.ExpiryDate < GetIndiaToday())
             ModelState.AddModelError(nameof(model.ExpiryDate), "Expiry cannot be earlier than today.");
 
-        if (model.Quantity <= 0 || model.Quantity > 999_999_999m)
-            ModelState.AddModelError(nameof(model.Quantity), "Enter a valid quantity.");
+        if (model.Quantity is null || model.Quantity <= 0m || model.Quantity > 999_999_999m)
+            ModelState.AddModelError(nameof(model.Quantity), "Enter a quantity greater than 0.");
 
-        if (model.Mrp <= 0 || model.Mrp > 999_999_999m)
-            ModelState.AddModelError(nameof(model.Mrp), "Enter a valid MRP.");
+        if (model.Mrp is null || model.Mrp <= 0m || model.Mrp > 999_999_999m)
+            ModelState.AddModelError(nameof(model.Mrp), "Enter a selling price greater than 0.");
 
         if (model.PurchaseUnitPrice is < 0m or > 999_999_999m)
             ModelState.AddModelError(nameof(model.PurchaseUnitPrice), "Enter a valid purchase price.");
@@ -301,6 +301,9 @@ public sealed class InventoryController : Controller
 
         if (!ModelState.IsValid)
             return View(model);
+
+        var quantityValue = model.Quantity!.Value;
+        var sellingPriceValue = model.Mrp!.Value;
 
         await using var transaction = await _dbContext.Database.BeginTransactionAsync(cancellationToken);
 
@@ -509,9 +512,9 @@ public sealed class InventoryController : Controller
                     ProductId = product.ProductId,
                     BatchNumber = batchNumber,
                     ExpiryDate = model.ExpiryDate,
-                    QuantityOnHand = decimal.Round(model.Quantity, 2, MidpointRounding.AwayFromZero),
+                    QuantityOnHand = decimal.Round(quantityValue, 2, MidpointRounding.AwayFromZero),
                     PurchaseUnitPrice = decimal.Round(model.PurchaseUnitPrice ?? 0m, 2, MidpointRounding.AwayFromZero),
-                    SellingUnitPrice = decimal.Round(model.Mrp, 2, MidpointRounding.AwayFromZero),
+                    SellingUnitPrice = decimal.Round(sellingPriceValue, 2, MidpointRounding.AwayFromZero),
                     IsQuarantined = false,
                     IsActive = true,
                     CreatedAt = now,
@@ -525,10 +528,10 @@ public sealed class InventoryController : Controller
                 // replace those details along with the incoming physical quantity.
                 existingBatch.BatchNumber = batchNumber;
                 existingBatch.ExpiryDate = model.ExpiryDate;
-                existingBatch.QuantityOnHand = decimal.Round(model.Quantity, 2, MidpointRounding.AwayFromZero);
+                existingBatch.QuantityOnHand = decimal.Round(quantityValue, 2, MidpointRounding.AwayFromZero);
                 if (model.PurchaseUnitPrice.HasValue)
                     existingBatch.PurchaseUnitPrice = decimal.Round(model.PurchaseUnitPrice.Value, 2, MidpointRounding.AwayFromZero);
-                existingBatch.SellingUnitPrice = decimal.Round(model.Mrp, 2, MidpointRounding.AwayFromZero);
+                existingBatch.SellingUnitPrice = decimal.Round(sellingPriceValue, 2, MidpointRounding.AwayFromZero);
                 existingBatch.IsActive = true;
                 existingBatch.UpdatedAt = now;
             }
