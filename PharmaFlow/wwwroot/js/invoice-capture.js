@@ -80,12 +80,10 @@
             const count = cameraFiles.length;
             const remaining = Math.max(0, MAX_CAMERA_FILES - count);
 
-            // Match the native scanner flow: show the next page number,
-            // switch Gallery to Delete after the first capture, and reveal
-            // the compact check/count action only when a page exists.
             if (cameraPage)
                 cameraPage.textContent = "Page " + (count + 1);
 
+            // Keep Finish & Upload hidden until at least one invoice page exists.
             if (cameraDone) {
                 cameraDone.hidden = count === 0;
                 cameraDone.setAttribute(
@@ -94,8 +92,10 @@
                 );
             }
 
-            if (cameraDoneCount)
-                cameraDoneCount.textContent = String(count);
+            if (cameraDoneCount) {
+                const pageLabel = count === 1 ? "page" : "pages";
+                cameraDoneCount.textContent = count + " " + pageLabel + " ready to upload";
+            }
 
             if (cameraShutter) {
                 cameraShutter.disabled = remaining === 0;
@@ -113,6 +113,28 @@
                 );
                 cameraGallery.title = count > 0 ? "Delete last captured page" : "Gallery";
             }
+        };
+
+        const cameraFrame = document.getElementById("pharmaCameraFrame");
+        const cameraView = document.getElementById("pharmaCameraView");
+        const cameraOrientationOptions = document.querySelectorAll("[data-camera-orientation]");
+        let cameraFrameOrientation = "landscape";
+
+        const setCameraFrameOrientation = (orientation) => {
+            cameraFrameOrientation = orientation === "portrait" ? "portrait" : "landscape";
+
+            if (cameraFrame) {
+                cameraFrame.dataset.orientation = cameraFrameOrientation;
+                cameraFrame.classList.toggle("is-portrait", cameraFrameOrientation === "portrait");
+                cameraFrame.classList.toggle("is-landscape", cameraFrameOrientation === "landscape");
+            }
+            cameraView?.classList.toggle("is-portrait", cameraFrameOrientation === "portrait");
+
+            cameraOrientationOptions.forEach(option => {
+                const isActive = option.dataset.cameraOrientation === cameraFrameOrientation;
+                option.classList.toggle("is-active", isActive);
+                option.setAttribute("aria-pressed", isActive ? "true" : "false");
+            });
         };
 
         const stopCamera = () => {
@@ -989,6 +1011,13 @@
         desktopScanTrigger?.addEventListener("click", openCamera);
         inventoryScanTrigger?.addEventListener("click", openCamera);
         inventoryUploadTrigger?.addEventListener("click", () => chooseSource(uploadInput));
+
+        cameraOrientationOptions.forEach(option => {
+            option.addEventListener("click", () => {
+                setCameraFrameOrientation(option.dataset.cameraOrientation);
+            });
+        });
+        setCameraFrameOrientation("landscape");
 
         cameraClose?.addEventListener("click", () => closeCamera(true));
         cameraGallery?.addEventListener("click", () => {
