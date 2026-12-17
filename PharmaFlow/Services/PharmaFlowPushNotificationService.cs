@@ -137,13 +137,21 @@ public sealed class PharmaFlowPushNotificationService : IPharmaFlowPushNotificat
 
         try
         {
+            // Report the live stock value being monitored, not a claim that this
+            // amount has already been saved. The same batch can match several
+            // categories, so the combined total is calculated from a unique batch set.
+            var stockWatch = await GetMonthlyStockWatchStatsAsync(profileId, cancellationToken);
+            var culture = System.Globalization.CultureInfo.GetCultureInfo("en-IN");
             var body =
-                $"Your PharmaHex savings for the last 30 days: " +
-                $"₹{savings.ToString("N2", System.Globalization.CultureInfo.GetCultureInfo("en-IN"))}.";
+                $"Inventory value under watch: ₹{stockWatch.TotalValue.ToString("N2", culture)}. " +
+                $"Expiring: ₹{stockWatch.ExpiringValue.ToString("N2", culture)} • " +
+                $"Low stock: ₹{stockWatch.LowStockValue.ToString("N2", culture)} • " +
+                $"Slow moving: ₹{stockWatch.SlowMovingValue.ToString("N2", culture)}. " +
+                "Each batch is counted once in the total.";
 
             var delivered = await SendToProfileAsync(
                 profileId,
-                "PharmaHex 30-Day Savings",
+                "PharmaHex Monthly Stock Watch",
                 body,
                 "/Home/Index",
                 cancellationToken);
@@ -230,6 +238,101 @@ public sealed class PharmaFlowPushNotificationService : IPharmaFlowPushNotificat
         return stats is null
             ? (0, 0m, outOfStockProductCount)
             : (stats.ExpiringCount, stats.ExpiringValue, stats.LowStockCount + outOfStockProductCount);
+    }
+
+    private async Task<(decimal TotalValue, decimal ExpiringValue, decimal LowStockValue, decimal SlowMovingValue)> GetMonthlyStockWatchStatsAsync(
+        long profileId,
+        CancellationToken cancellationToken)
+    {
+        var indiaTimeZone = NotificationTimeZone.GetIndiaStandardTimeZone();
+        var today = DateOnly.FromDateTime(
+            TimeZoneInfo.ConvertTimeFromUtc(DateTime.UtcNow, indiaTimeZone));
+        var expiryCutoff = today.AddDays(90);
+        var slowMovingCutoffDate = today.AddMonths(-1);
+        var slowMovingCutoffUtc = TimeZoneInfo.ConvertTimeToUtc(
+            DateTime.SpecifyKind(
+                slowMovingCutoffDate.ToDateTime(TimeOnly.MinValue),
+                DateTimeKind.Unspecified),
+            indiaTimeZone);
+
+        // Keep the same one-month inactivity definition as the dashboard and
+        // Slow Moving Products page. A product is moving when it was added,
+        // restocked/batch-updated, or sold on a completed bill within the window.
+        var slowMovingProductIds = await _db.Products
+            .AsNoTracking()
+            .Where(product =>
+                product.ProfileId == profileId &&
+                product.IsActive &&
+                product.CreatedAt <= slowMovingCutoffUtc &&
+                product.Batches.Any(batch =>
+                    batch.IsActive &&
+                    !batch.IsQuarantined &&
+                    batch.QuantityOnHand > 0m))
+            .Where(product =>
+                !product.Batches.Any(batch => batch.UpdatedAt > slowMovingCutoffUtc) &&
+                !_db.SalesBillItems.Any(item =>
+                    item.ProductId == product.ProductId &&
+                    item.Bill.ProfileId == profileId &&
+                    item.Bill.Status == "Completed" &&
+                    item.Bill.CreatedAt > slowMovingCutoffUtc))
+            .Select(product => product.ProductId)
+            .ToListAsync(cancellationToken);
+
+        var usableBatches = _db.ProductBatches
+            .AsNoTracking()
+            .Where(batch =>
+                batch.Product.ProfileId == profileId &&
+                batch.Product.IsActive &&
+                batch.IsActive &&
+                !batch.IsQuarantined &&
+                batch.QuantityOnHand > 0m);
+
+        // Cost basis follows the dashboard's expiry-risk calculation. Fall back
+        // to selling price only when a batch has no positive purchase price.
+        var expiringValue = await usableBatches
+            .Where(batch => batch.ExpiryDate >= today && batch.ExpiryDate <= expiryCutoff)
+            .SumAsync(batch => (decimal?)(
+                batch.QuantityOnHand *
+                (batch.PurchaseUnitPrice > 0m
+                    ? batch.PurchaseUnitPrice
+                    : batch.SellingUnitPrice)),
+                cancellationToken) ?? 0m;
+
+        var lowStockValue = await usableBatches
+            .Where(batch => batch.QuantityOnHand < 3m)
+            .SumAsync(batch => (decimal?)(
+                batch.QuantityOnHand *
+                (batch.PurchaseUnitPrice > 0m
+                    ? batch.PurchaseUnitPrice
+                    : batch.SellingUnitPrice)),
+                cancellationToken) ?? 0m;
+
+        var slowMovingValue = slowMovingProductIds.Count == 0
+            ? 0m
+            : await usableBatches
+                .Where(batch => slowMovingProductIds.Contains(batch.ProductId))
+                .SumAsync(batch => (decimal?)(
+                    batch.QuantityOnHand *
+                    (batch.PurchaseUnitPrice > 0m
+                        ? batch.PurchaseUnitPrice
+                        : batch.SellingUnitPrice)),
+                    cancellationToken) ?? 0m;
+
+        // One row per product batch is summed once even if it is low-stock,
+        // expiring and slow-moving at the same time.
+        var totalValue = await usableBatches
+            .Where(batch =>
+                (batch.ExpiryDate >= today && batch.ExpiryDate <= expiryCutoff) ||
+                batch.QuantityOnHand < 3m ||
+                slowMovingProductIds.Contains(batch.ProductId))
+            .SumAsync(batch => (decimal?)(
+                batch.QuantityOnHand *
+                (batch.PurchaseUnitPrice > 0m
+                    ? batch.PurchaseUnitPrice
+                    : batch.SellingUnitPrice)),
+                cancellationToken) ?? 0m;
+
+        return (totalValue, expiringValue, lowStockValue, slowMovingValue);
     }
 
     private async Task<bool> HasActiveSubscriptionAsync(
