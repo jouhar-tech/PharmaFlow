@@ -115,14 +115,6 @@ public sealed class PharmaFlowPushNotificationService : IPharmaFlowPushNotificat
         if (!await HasActiveSubscriptionAsync(profileId, cancellationToken))
             return false;
 
-        var savings = await _db.PharmaFlowSavingsEvents
-            .AsNoTracking()
-            .Where(e =>
-                e.ProfileId == profileId &&
-                e.OccurredAt >= cycleStartUtc &&
-                e.OccurredAt < cycleEndUtc)
-            .SumAsync(e => (decimal?)e.Amount, cancellationToken) ?? 0m;
-
         var periodKey = $"30day-{cycleNumber}";
         var attemptToken = await TryClaimDispatchAsync(
             profileId,
@@ -309,14 +301,14 @@ public sealed class PharmaFlowPushNotificationService : IPharmaFlowPushNotificat
 
         var slowMovingValue = slowMovingProductIds.Count == 0
             ? 0m
-            : await usableBatches
+            : (await usableBatches
                 .Where(batch => slowMovingProductIds.Contains(batch.ProductId))
                 .SumAsync(batch => (decimal?)(
                     batch.QuantityOnHand *
                     (batch.PurchaseUnitPrice > 0m
                         ? batch.PurchaseUnitPrice
                         : batch.SellingUnitPrice)),
-                    cancellationToken) ?? 0m;
+                    cancellationToken) ?? 0m);
 
         // One row per product batch is summed once even if it is low-stock,
         // expiring and slow-moving at the same time.
