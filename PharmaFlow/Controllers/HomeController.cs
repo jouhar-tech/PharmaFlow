@@ -43,7 +43,11 @@ namespace PharmaFlow.Controllers
             decimal todaySalesAmount = 0m;
             decimal customerOutstandingAmount = 0m;
             var customersWithOutstanding = 0;
+            decimal customerPayableAmount = 0m;
+            var customersOwedByYou = 0;
             var remindersDueCount = 0;
+            long? dueReminderCustomerId = null;
+            var dueReminderCustomerCount = 0;
             var pendingSupplierInvoiceCount = 0;
             long? latestPendingSupplierInvoiceId = null;
             string? latestPendingSupplierInvoiceName = null;
@@ -214,20 +218,43 @@ namespace PharmaFlow.Controllers
                     .AsNoTracking()
                     .Where(entry => entry.ProfileId == profileId)
                     .GroupBy(entry => entry.CustomerId)
-                    .Select(group => group.Sum(entry => entry.BalanceChange))
+                    .Select(group => new
+                    {
+                        CustomerId = group.Key,
+                        Balance = group.Sum(entry => entry.BalanceChange)
+                    })
                     .ToListAsync(cancellationToken);
 
-                customerOutstandingAmount = customerBalances.Where(balance => balance > 0m).Sum();
-                customersWithOutstanding = customerBalances.Count(balance => balance > 0m);
+                customerOutstandingAmount = customerBalances
+                    .Where(balance => balance.Balance > 0m)
+                    .Sum(balance => balance.Balance);
+                customersWithOutstanding = customerBalances.Count(balance => balance.Balance > 0m);
+                customerPayableAmount = customerBalances
+                    .Where(balance => balance.Balance < 0m)
+                    .Sum(balance => Math.Abs(balance.Balance));
+                customersOwedByYou = customerBalances.Count(balance => balance.Balance < 0m);
 
-                remindersDueCount = await _dbContext.CustomerReminders
+                var dueRemindersQuery = _dbContext.CustomerReminders
                     .AsNoTracking()
-                    .CountAsync(reminder =>
+                    .Where(reminder =>
                         reminder.ProfileId == profileId &&
                         (reminder.Status == "Pending" || reminder.Status == "Ordered") &&
                         reminder.ReminderDate.HasValue &&
-                        reminder.ReminderDate.Value <= today,
-                        cancellationToken);
+                        reminder.ReminderDate.Value <= today);
+
+                remindersDueCount = await dueRemindersQuery.CountAsync(cancellationToken);
+
+                var dueReminderCustomerIds = await dueRemindersQuery
+                    .OrderBy(reminder => reminder.ReminderDate)
+                    .ThenBy(reminder => reminder.CreatedAt)
+                    .Select(reminder => reminder.CustomerId)
+                    .Distinct()
+                    .Take(2)
+                    .ToListAsync(cancellationToken);
+
+                dueReminderCustomerCount = dueReminderCustomerIds.Count;
+                if (dueReminderCustomerCount == 1)
+                    dueReminderCustomerId = dueReminderCustomerIds[0];
 
                 var pendingDrafts = await _dbContext.InvoiceImports
                     .AsNoTracking()
@@ -268,7 +295,11 @@ namespace PharmaFlow.Controllers
                 TodaySalesAmount = todaySalesAmount,
                 CustomerOutstandingAmount = customerOutstandingAmount,
                 CustomersWithOutstanding = customersWithOutstanding,
+                CustomerPayableAmount = customerPayableAmount,
+                CustomersOwedByYou = customersOwedByYou,
                 RemindersDueCount = remindersDueCount,
+                DueReminderCustomerId = dueReminderCustomerId,
+                DueReminderCustomerCount = dueReminderCustomerCount,
                 PendingSupplierInvoiceCount = pendingSupplierInvoiceCount,
                 LatestPendingSupplierInvoiceId = latestPendingSupplierInvoiceId,
                 LatestPendingSupplierInvoiceName = latestPendingSupplierInvoiceName
