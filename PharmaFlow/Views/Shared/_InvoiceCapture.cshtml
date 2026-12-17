@@ -56,11 +56,36 @@
                     class="pharma-camera-close"
                     id="pharmaCameraClose"
                     aria-label="Close invoice camera">×</button>
+
+            <div class="pharma-camera-orientation" role="group" aria-label="Invoice frame orientation">
+                <button type="button"
+                        class="pharma-camera-orientation-option"
+                        data-camera-orientation="portrait"
+                        aria-pressed="false">Portrait</button>
+                <button type="button"
+                        class="pharma-camera-orientation-option is-active"
+                        data-camera-orientation="landscape"
+                        aria-pressed="true">Landscape</button>
+            </div>
         </header>
 
-        <div class="pharma-camera-view">
+        <div class="pharma-camera-view" id="pharmaCameraView">
             <video id="pharmaCameraVideo" autoplay muted playsinline></video>
-            <div class="pharma-camera-caption">Fit the whole bill inside the frame</div>
+
+            <div class="pharma-camera-tip" role="note">
+                Photograph the bill BEFORE ticking rows. Pen marks hide the quantity
+            </div>
+
+            <div class="pharma-camera-frame is-landscape"
+                 id="pharmaCameraFrame"
+                 data-orientation="landscape"
+                 aria-hidden="true">
+                <span class="pharma-camera-frame-corner top-left"></span>
+                <span class="pharma-camera-frame-corner top-right"></span>
+                <span class="pharma-camera-frame-corner bottom-left"></span>
+                <span class="pharma-camera-frame-corner bottom-right"></span>
+                <span class="pharma-camera-caption">Fit the whole bill inside the frame</span>
+            </div>
         </div>
 
         <div class="pharma-camera-bottom">
@@ -94,8 +119,12 @@
                         id="pharmaCameraDone"
                         hidden
                         aria-label="Finish and upload captured invoice pages">
-                    <span class="pharma-camera-done-icon" aria-hidden="true">✓</span>
-                    <span id="pharmaCameraDoneCount">1</span>
+                    <span class="pharma-camera-done-icon" aria-hidden="true">↑</span>
+                    <span class="pharma-camera-done-copy">
+                        <strong>Finish &amp; Upload</strong>
+                        <small id="pharmaCameraDoneCount">1 page ready to upload</small>
+                    </span>
+                    <span class="pharma-camera-done-arrow" aria-hidden="true">›</span>
                 </button>
             </div>
         </div>
