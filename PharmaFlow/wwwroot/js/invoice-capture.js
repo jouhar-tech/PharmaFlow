@@ -116,6 +116,7 @@
         };
 
         const cameraFrame = document.getElementById("pharmaCameraFrame");
+        const cameraView = document.getElementById("pharmaCameraView");
         const cameraOrientationOptions = document.querySelectorAll("[data-camera-orientation]");
         let cameraFrameOrientation = "landscape";
 
@@ -127,6 +128,7 @@
                 cameraFrame.classList.toggle("is-portrait", cameraFrameOrientation === "portrait");
                 cameraFrame.classList.toggle("is-landscape", cameraFrameOrientation === "landscape");
             }
+            cameraView?.classList.toggle("is-portrait", cameraFrameOrientation === "portrait");
 
             cameraOrientationOptions.forEach(option => {
                 const isActive = option.dataset.cameraOrientation === cameraFrameOrientation;
