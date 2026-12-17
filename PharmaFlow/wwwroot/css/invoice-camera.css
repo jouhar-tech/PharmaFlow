@@ -1077,3 +1077,67 @@ body.pharma-camera-open {
         font-size: .61rem;
     }
 }
+
+
+/* Keep the shutter exactly centred and make Upload a compact right-side action. */
+.pharma-camera-controls {
+    grid-template-columns: minmax(0, 1fr) 92px minmax(0, 1fr);
+    gap: .35rem;
+}
+
+.pharma-camera-gallery {
+    justify-self: start;
+}
+
+.pharma-camera-shutter {
+    justify-self: center;
+}
+
+.pharma-camera-done {
+    justify-self: end;
+    width: 112px;
+    min-width: 112px;
+    min-height: 56px;
+    gap: .42rem;
+    padding: .45rem .6rem;
+    text-align: center;
+}
+
+.pharma-camera-done-copy {
+    display: block;
+    min-width: 0;
+}
+
+.pharma-camera-done-copy strong {
+    font-size: .78rem;
+    line-height: 1.1;
+}
+
+@media (max-width: 575.98px) {
+    .pharma-camera-controls {
+        grid-template-columns: minmax(0, 1fr) 88px minmax(0, 1fr);
+        gap: .25rem;
+    }
+
+    .pharma-camera-done {
+        width: 108px;
+        min-width: 108px;
+        min-height: 54px;
+        padding: .4rem .45rem;
+    }
+
+    .pharma-camera-done-copy strong {
+        font-size: .75rem;
+    }
+}
+
+@media (max-width: 360px) {
+    .pharma-camera-controls {
+        grid-template-columns: minmax(0, 1fr) 80px minmax(0, 1fr);
+    }
+
+    .pharma-camera-done {
+        width: 100px;
+        min-width: 100px;
+    }
+}
