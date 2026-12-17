@@ -91,11 +91,19 @@
     <main class="slow-moving-modern-products" aria-live="polite">
         @if (Model.Items.Count == 0)
         {
-            <div class="slow-moving-modern-empty">
-                <div>↘</div>
-                <h2 data-i18n="slowMovingNoProducts">No slow-moving products found</h2>
-                <p data-i18n="slowMovingNoProductsDescription">Try another filter, search term or custom date range.</p>
-            </div>
+            <section class="slow-moving-modern-empty slow-moving-modern-empty-state" aria-labelledby="slowMovingEmptyTitle">
+                <div class="slow-moving-empty-icon" aria-hidden="true">
+                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+                        <path d="M4 4v16h16"></path>
+                        <path d="m7 8 4 3 3-2 5 6"></path>
+                        <path d="M15 15h4v-4"></path>
+                    </svg>
+                </div>
+                <span class="slow-moving-empty-eyebrow" data-i18n="inventoryTrends">Inventory trends</span>
+                <h2 id="slowMovingEmptyTitle" data-i18n="slowMovingEmptyTitle">No slow-moving products right now</h2>
+                <p data-i18n="slowMovingEmptyDescription">Products will appear here when usable stock has had no sale or new stock addition for at least one month.</p>
+                <a asp-controller="Inventory" asp-action="Index" class="slow-moving-empty-action" data-i18n="slowMovingEmptyAction">View Stocks</a>
+            </section>
         }
         else
         {
