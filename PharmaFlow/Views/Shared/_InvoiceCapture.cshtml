@@ -51,37 +51,17 @@
              aria-describedby="pharmaCameraPageHint">
         <h2 id="pharmaCameraTitle" class="visually-hidden">Scan supplier invoice</h2>
 
-        <header class="pharma-camera-topbar">
+        <header class="pharma-camera-topbar" aria-label="Camera controls">
             <button type="button"
                     class="pharma-camera-close"
                     id="pharmaCameraClose"
                     aria-label="Close invoice camera">×</button>
-
-            <div class="pharma-camera-heading">
-                <span>STOCK INTAKE</span>
-                <strong>Scan invoice</strong>
-            </div>
-
-            <div class="pharma-camera-count" id="pharmaCameraPageCount" aria-live="polite">0 / 20</div>
         </header>
 
         <div class="pharma-camera-view">
             <video id="pharmaCameraVideo" autoplay muted playsinline></video>
 
-            <div class="pharma-camera-guide" aria-hidden="true">
-                <span class="pharma-camera-guide-corner top-left"></span>
-                <span class="pharma-camera-guide-corner top-right"></span>
-                <span class="pharma-camera-guide-corner bottom-left"></span>
-                <span class="pharma-camera-guide-corner bottom-right"></span>
-            </div>
 
-            <div class="pharma-camera-tip" role="note">
-                <span class="pharma-camera-tip-icon" aria-hidden="true">▤</span>
-                <span>
-                    <strong>Fit the full invoice in the frame</strong>
-                    <small>Keep all four edges visible and the text in focus.</small>
-                </span>
-            </div>
         </div>
 
         <div class="pharma-camera-bottom">
@@ -90,7 +70,7 @@
                     <strong id="pharmaCameraPage">Ready to scan</strong>
                     <small id="pharmaCameraPageHint">Position your invoice, then tap Take photo.</small>
                 </div>
-                <span class="pharma-camera-limit">Up to 20 pages</span>
+
             </div>
 
             <div class="pharma-camera-controls">
