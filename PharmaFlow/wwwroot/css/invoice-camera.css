@@ -538,3 +538,60 @@ body.pharma-camera-open {
         transition: none;
     }
 }
+
+
+/* Minimal invoice camera: keep the live document unobstructed. */
+.pharma-camera-topbar {
+    position: absolute;
+    inset: 0 0 auto;
+    display: block;
+    min-height: 0;
+    padding: 0;
+    background: none;
+    pointer-events: none;
+}
+
+.pharma-camera-close {
+    position: absolute;
+    top: max(.7rem, env(safe-area-inset-top));
+    left: .75rem;
+    z-index: 6;
+    pointer-events: auto;
+}
+
+.pharma-camera-heading,
+.pharma-camera-count,
+.pharma-camera-guide,
+.pharma-camera-tip,
+.pharma-camera-limit {
+    display: none !important;
+}
+
+.pharma-camera-view video {
+    object-fit: contain;
+    object-position: center center;
+}
+
+.pharma-camera-bottom {
+    padding: 1.1rem .85rem calc(max(.85rem, env(safe-area-inset-bottom)) + .65rem);
+    background: linear-gradient(180deg, rgba(3, 13, 11, 0), rgba(3, 13, 11, .58) 18%, rgba(3, 13, 11, .96) 100%);
+}
+
+.pharma-camera-progress {
+    margin-bottom: .65rem;
+}
+
+@media (max-width: 575.98px) {
+    .pharma-camera-close {
+        top: max(.65rem, env(safe-area-inset-top));
+        left: .65rem;
+    }
+
+    .pharma-camera-bottom {
+        padding: .9rem .65rem calc(max(.7rem, env(safe-area-inset-bottom)) + .5rem);
+    }
+
+    .pharma-camera-progress {
+        margin-bottom: .55rem;
+    }
+}
