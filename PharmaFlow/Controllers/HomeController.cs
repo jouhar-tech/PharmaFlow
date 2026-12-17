@@ -182,8 +182,7 @@ namespace PharmaFlow.Controllers
                                 batch.QuantityOnHand *
                                 (batch.PurchaseUnitPrice > 0m
                                     ? batch.PurchaseUnitPrice
-                                    : batch.SellingUnitPrice))) ?? 0m,
-
+                                    : batch.SellingUnitPrice))) ?? 0m
                     })
                     .SingleOrDefaultAsync(cancellationToken);
 
