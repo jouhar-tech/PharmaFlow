@@ -134,7 +134,7 @@
             </div>
         </a>
 
-        @if (Model.ProductsExpiringSoonCount > 0 || Model.LowStockCount > 0 || Model.CustomerOutstandingAmount > 0m || Model.SlowMovingStockCount > 0 || Model.RemindersDueCount > 0 || (Model.PendingSupplierInvoiceCount > 0 && Model.LatestPendingSupplierInvoiceId.HasValue))
+        @if (Model.ProductsExpiringSoonCount > 0 || Model.LowStockCount > 0 || Model.CustomerOutstandingAmount > 0m || Model.CustomerPayableAmount > 0m || Model.SlowMovingStockCount > 0 || Model.RemindersDueCount > 0 || (Model.PendingSupplierInvoiceCount > 0 && Model.LatestPendingSupplierInvoiceId.HasValue))
         {
             <section class="home-mobile-attention-section" aria-labelledby="homeAttentionHeading">
                 <h2 id="homeAttentionHeading" data-i18n="whatNeedsAttention">What needs your attention</h2>
@@ -166,11 +166,24 @@
 
                 @if (Model.CustomerOutstandingAmount > 0m)
                 {
-                    <a asp-controller="Customers" asp-action="Index" class="home-mobile-attention-row home-mobile-attention-money">
+                    <a asp-controller="Customers" asp-action="Index" asp-route-filter="owed-to-you" class="home-mobile-attention-row home-mobile-attention-money">
                         <span class="home-mobile-attention-icon" aria-hidden="true">₹</span>
                         <span class="home-mobile-attention-copy">
                             <strong>₹@Model.CustomerOutstandingAmount.ToString("N0", System.Globalization.CultureInfo.GetCultureInfo("en-IN")) <span data-i18n="udhaar">Udhaar</span></strong>
                             <small>@Model.CustomersWithOutstanding <span data-i18n="customers">customers</span></small>
+                        </span>
+                        <span class="home-mobile-attention-view" data-i18n="view">View</span>
+                        <span class="home-mobile-card-chevron" aria-hidden="true">›</span>
+                    </a>
+                }
+
+                @if (Model.CustomerPayableAmount > 0m)
+                {
+                    <a asp-controller="Customers" asp-action="Index" asp-route-filter="owed-by-you" class="home-mobile-attention-row home-mobile-attention-money">
+                        <span class="home-mobile-attention-icon" aria-hidden="true">₹</span>
+                        <span class="home-mobile-attention-copy">
+                            <strong>₹@Model.CustomerPayableAmount.ToString("N0", System.Globalization.CultureInfo.GetCultureInfo("en-IN")) <span data-i18n="owedByYou">Owed by you</span></strong>
+                            <small>@Model.CustomersOwedByYou <span data-i18n="customers">customers</span></small>
                         </span>
                         <span class="home-mobile-attention-view" data-i18n="view">View</span>
                         <span class="home-mobile-card-chevron" aria-hidden="true">›</span>
@@ -191,14 +204,28 @@
 
                 @if (Model.RemindersDueCount > 0)
                 {
-                    <a asp-controller="Customers" asp-action="Index" class="home-mobile-attention-row home-mobile-attention-reminder">
+                    @if (Model.DueReminderCustomerCount == 1 && Model.DueReminderCustomerId.HasValue)
+                    {
+                        <a asp-controller="Customers" asp-action="Details" asp-route-id="@Model.DueReminderCustomerId.Value" class="home-mobile-attention-row home-mobile-attention-reminder">
+                            <span class="home-mobile-attention-icon" aria-hidden="true">✓</span>
+                            <span class="home-mobile-attention-copy">
+                                <strong>@Model.RemindersDueCount <span data-i18n="remindersDue">Reminders Due</span></strong>
+                            </span>
+                            <span class="home-mobile-attention-view" data-i18n="view">View</span>
+                            <span class="home-mobile-card-chevron" aria-hidden="true">›</span>
+                        </a>
+                    }
+                    else
+                    {
+                        <a asp-controller="Customers" asp-action="Index" asp-route-filter="reminders-due" class="home-mobile-attention-row home-mobile-attention-reminder">
                         <span class="home-mobile-attention-icon" aria-hidden="true">✓</span>
                         <span class="home-mobile-attention-copy">
                             <strong>@Model.RemindersDueCount <span data-i18n="remindersDue">Reminders Due</span></strong>
                         </span>
                         <span class="home-mobile-attention-view" data-i18n="view">View</span>
                         <span class="home-mobile-card-chevron" aria-hidden="true">›</span>
-                    </a>
+                        </a>
+                    }
                 }
 
                 @if (Model.PendingSupplierInvoiceCount > 0 && Model.LatestPendingSupplierInvoiceId.HasValue)
@@ -297,7 +324,7 @@
             <span class="home-desktop-sales-pill">Today <span aria-hidden="true">↗</span></span>
         </a>
 
-        @if (Model.ProductsExpiringSoonCount > 0 || Model.LowStockCount > 0 || Model.CustomerOutstandingAmount > 0m || Model.SlowMovingStockCount > 0 || Model.RemindersDueCount > 0 || (Model.PendingSupplierInvoiceCount > 0 && Model.LatestPendingSupplierInvoiceId.HasValue))
+        @if (Model.ProductsExpiringSoonCount > 0 || Model.LowStockCount > 0 || Model.CustomerOutstandingAmount > 0m || Model.CustomerPayableAmount > 0m || Model.SlowMovingStockCount > 0 || Model.RemindersDueCount > 0 || (Model.PendingSupplierInvoiceCount > 0 && Model.LatestPendingSupplierInvoiceId.HasValue))
         {
             <section class="home-desktop-section" aria-labelledby="homeDesktopAttentionHeading">
                 <div class="home-desktop-section-heading">
@@ -337,11 +364,24 @@
 
                     @if (Model.CustomerOutstandingAmount > 0m)
                     {
-                        <a asp-controller="Customers" asp-action="Index" class="home-desktop-attention-row home-desktop-attention-money">
+                        <a asp-controller="Customers" asp-action="Index" asp-route-filter="owed-to-you" class="home-desktop-attention-row home-desktop-attention-money">
                             <span class="home-desktop-attention-icon" aria-hidden="true">₹</span>
                             <span class="home-desktop-attention-copy">
                                 <strong>₹@Model.CustomerOutstandingAmount.ToString("N0", System.Globalization.CultureInfo.GetCultureInfo("en-IN")) <span data-i18n="udhaar">Udhaar</span></strong>
                                 <small>@Model.CustomersWithOutstanding <span data-i18n="customers">customers</span></small>
+                            </span>
+                            <span class="home-desktop-attention-view" data-i18n="view">View</span>
+                            <span class="home-desktop-attention-chevron" aria-hidden="true">›</span>
+                        </a>
+                    }
+
+                    @if (Model.CustomerPayableAmount > 0m)
+                    {
+                        <a asp-controller="Customers" asp-action="Index" asp-route-filter="owed-by-you" class="home-desktop-attention-row home-desktop-attention-money">
+                            <span class="home-desktop-attention-icon" aria-hidden="true">₹</span>
+                            <span class="home-desktop-attention-copy">
+                                <strong>₹@Model.CustomerPayableAmount.ToString("N0", System.Globalization.CultureInfo.GetCultureInfo("en-IN")) <span data-i18n="owedByYou">Owed by you</span></strong>
+                                <small>@Model.CustomersOwedByYou <span data-i18n="customers">customers</span></small>
                             </span>
                             <span class="home-desktop-attention-view" data-i18n="view">View</span>
                             <span class="home-desktop-attention-chevron" aria-hidden="true">›</span>
@@ -363,7 +403,21 @@
 
                     @if (Model.RemindersDueCount > 0)
                     {
-                        <a asp-controller="Customers" asp-action="Index" class="home-desktop-attention-row home-desktop-attention-reminder">
+                        @if (Model.DueReminderCustomerCount == 1 && Model.DueReminderCustomerId.HasValue)
+                        {
+                            <a asp-controller="Customers" asp-action="Details" asp-route-id="@Model.DueReminderCustomerId.Value" class="home-desktop-attention-row home-desktop-attention-reminder">
+                                <span class="home-desktop-attention-icon" aria-hidden="true">✓</span>
+                                <span class="home-desktop-attention-copy">
+                                    <strong>@Model.RemindersDueCount <span data-i18n="remindersDue">Reminders Due</span></strong>
+                                    <small>Customer follow-ups to review</small>
+                                </span>
+                                <span class="home-desktop-attention-view" data-i18n="view">View</span>
+                                <span class="home-desktop-attention-chevron" aria-hidden="true">›</span>
+                            </a>
+                        }
+                        else
+                        {
+                            <a asp-controller="Customers" asp-action="Index" asp-route-filter="reminders-due" class="home-desktop-attention-row home-desktop-attention-reminder">
                             <span class="home-desktop-attention-icon" aria-hidden="true">✓</span>
                             <span class="home-desktop-attention-copy">
                                 <strong>@Model.RemindersDueCount <span data-i18n="remindersDue">Reminders Due</span></strong>
@@ -371,7 +425,8 @@
                             </span>
                             <span class="home-desktop-attention-view" data-i18n="view">View</span>
                             <span class="home-desktop-attention-chevron" aria-hidden="true">›</span>
-                        </a>
+                            </a>
+                        }
                     }
 
                     @if (Model.PendingSupplierInvoiceCount > 0 && Model.LatestPendingSupplierInvoiceId.HasValue)
