@@ -87,33 +87,76 @@ namespace PharmaFlow.Controllers
                     today.AddDays(1).ToDateTime(TimeOnly.MinValue, DateTimeKind.Unspecified),
                     indiaTimeZone);
                 var slowMovingCutoffDate = today.AddMonths(-1);
-                var slowMovingCutoffUtc = TimeZoneInfo.ConvertTimeToUtc(
-                    slowMovingCutoffDate.ToDateTime(TimeOnly.MinValue, DateTimeKind.Unspecified),
-                    indiaTimeZone);
 
-                var slowMovingProductIds = await _dbContext.Products
+                // Keep dashboard eligibility identical to SlowMovingController:
+                // use the latest of product creation, active usable-batch update,
+                // and completed sale, then compare the India calendar date.
+                var slowMovingRows = await _dbContext.Products
                     .AsNoTracking()
                     .Where(product =>
                         product.ProfileId == profileId &&
                         product.IsActive &&
-                        product.CreatedAt <= slowMovingCutoffUtc &&
                         product.Batches.Any(batch =>
                             batch.IsActive &&
                             !batch.IsQuarantined &&
-                            batch.QuantityOnHand > 0))
-                    .Where(product =>
-                        !product.Batches.Any(batch =>
-                            batch.IsActive &&
-                            !batch.IsQuarantined &&
-                            batch.QuantityOnHand > 0m &&
-                            batch.UpdatedAt > slowMovingCutoffUtc) &&
-                        !_dbContext.SalesBillItems.Any(item =>
-                            item.ProductId == product.ProductId &&
-                            item.Bill.ProfileId == profileId &&
-                            item.Bill.Status == "Completed" &&
-                            item.Bill.CreatedAt > slowMovingCutoffUtc))
-                    .Select(product => product.ProductId)
+                            batch.QuantityOnHand > 0m))
+                    .Select(product => new
+                    {
+                        product.ProductId,
+                        AddedToInventoryAt = product.CreatedAt,
+                        LatestBatchActivityAt = product.Batches
+                            .Where(batch =>
+                                batch.IsActive &&
+                                !batch.IsQuarantined &&
+                                batch.QuantityOnHand > 0m)
+                            .Select(batch => (DateTime?)batch.UpdatedAt)
+                            .Max(),
+                        LastSoldAt = _dbContext.SalesBillItems
+                            .Where(item =>
+                                item.ProductId == product.ProductId &&
+                                item.Bill.ProfileId == profileId &&
+                                item.Bill.Status == "Completed")
+                            .Select(item => (DateTime?)item.Bill.CreatedAt)
+                            .Max(),
+                        StockValue = product.Batches
+                            .Where(batch =>
+                                batch.IsActive &&
+                                !batch.IsQuarantined &&
+                                batch.QuantityOnHand > 0m)
+                            .Sum(batch => (decimal?)(batch.QuantityOnHand * batch.PurchaseUnitPrice)) ?? 0m
+                    })
                     .ToListAsync(cancellationToken);
+
+                var slowMovingProducts = slowMovingRows
+                    .Select(row =>
+                    {
+                        var latestActivityUtc = row.AddedToInventoryAt;
+
+                        if (row.LatestBatchActivityAt.HasValue &&
+                            row.LatestBatchActivityAt.Value > latestActivityUtc)
+                        {
+                            latestActivityUtc = row.LatestBatchActivityAt.Value;
+                        }
+
+                        if (row.LastSoldAt.HasValue && row.LastSoldAt.Value > latestActivityUtc)
+                            latestActivityUtc = row.LastSoldAt.Value;
+
+                        var latestActivityIndia = TimeZoneInfo.ConvertTimeFromUtc(
+                            DateTime.SpecifyKind(latestActivityUtc, DateTimeKind.Utc),
+                            indiaTimeZone);
+
+                        return new
+                        {
+                            row.ProductId,
+                            row.StockValue,
+                            LastActivityDate = DateOnly.FromDateTime(latestActivityIndia)
+                        };
+                    })
+                    .Where(product => product.LastActivityDate <= slowMovingCutoffDate)
+                    .ToList();
+
+                slowMovingStockCount = slowMovingProducts.Count;
+                slowMovingStockValue = slowMovingProducts.Sum(product => product.StockValue);
 
                 var stockMetrics = await _dbContext.ProductBatches
                     .AsNoTracking()
@@ -139,16 +182,7 @@ namespace PharmaFlow.Controllers
                                 batch.QuantityOnHand *
                                 (batch.PurchaseUnitPrice > 0m
                                     ? batch.PurchaseUnitPrice
-                                    : batch.SellingUnitPrice))) ?? 0m,
-                        SlowMovingStockCount = group
-                            .Where(batch => slowMovingProductIds.Contains(batch.ProductId))
-                            .Select(batch => batch.ProductId)
-                            .Distinct()
-                            .Count(),
-                        SlowMovingStockValue = group
-                            .Where(batch => slowMovingProductIds.Contains(batch.ProductId))
-                            .Sum(batch => (decimal?)(
-                                batch.QuantityOnHand * batch.PurchaseUnitPrice)) ?? 0m
+                                    : batch.SellingUnitPrice))) ?? 0m
                     })
                     .SingleOrDefaultAsync(cancellationToken);
 
@@ -166,8 +200,6 @@ namespace PharmaFlow.Controllers
                 expiringSoonCount = stockMetrics?.ExpiringSoonCount ?? 0;
                 lowStockCount = (stockMetrics?.LowStockCount ?? 0) + outOfStockProductCount;
                 expiryAtRiskValue = stockMetrics?.ExpiryAtRiskValue ?? 0m;
-                slowMovingStockCount = stockMetrics?.SlowMovingStockCount ?? 0;
-                slowMovingStockValue = stockMetrics?.SlowMovingStockValue ?? 0m;
 
                 todaySalesAmount = await _dbContext.SalesBills
                     .AsNoTracking()
