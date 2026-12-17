@@ -20992,3 +20992,159 @@ body.theme-dark.inventory-action-page-body .inventory-add-v2-validation {
     font-size: .61rem;
   }
 }
+
+
+/* Clear empty state for the Slow Moving Products page. */
+.slow-moving-modern-empty-state {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  max-width: 760px;
+  min-height: 230px;
+  margin: .25rem auto 1rem;
+  padding: 2rem 1.25rem;
+  border: 1px solid #dce8e8;
+  border-radius: 1.1rem;
+  background: linear-gradient(180deg, #ffffff 0%, #f8fcfb 100%);
+  text-align: center;
+  box-shadow: 0 8px 24px rgba(15, 42, 55, .045);
+}
+
+.slow-moving-modern-empty-state .slow-moving-empty-icon {
+  display: grid;
+  place-items: center;
+  width: 54px;
+  height: 54px;
+  margin: 0 auto .9rem;
+  border: 1px solid #d5eee7;
+  border-radius: 1rem;
+  background: #eaf7f3;
+  color: #17796d;
+}
+
+.slow-moving-empty-icon svg {
+  width: 27px;
+  height: 27px;
+}
+
+.slow-moving-empty-eyebrow {
+  display: block;
+  margin-bottom: .3rem;
+  color: #248477;
+  font-size: .62rem;
+  font-weight: 850;
+  letter-spacing: .1em;
+  line-height: 1.3;
+  text-transform: uppercase;
+}
+
+.slow-moving-modern-empty-state h2 {
+  margin: 0;
+  color: #1e3038;
+  font-size: 1.08rem;
+  font-weight: 850;
+  line-height: 1.3;
+}
+
+.slow-moving-modern-empty-state p {
+  max-width: 430px;
+  margin: .48rem auto 0;
+  color: #73838b;
+  font-size: .76rem;
+  line-height: 1.55;
+}
+
+.slow-moving-empty-action {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 40px;
+  margin-top: 1rem;
+  padding: .55rem 1rem;
+  border: 1px solid #0f766e;
+  border-radius: .7rem;
+  background: #0f766e;
+  color: #fff;
+  font-size: .72rem;
+  font-weight: 800;
+  text-decoration: none;
+  transition: background .15s ease, transform .15s ease;
+}
+
+.slow-moving-empty-action:hover,
+.slow-moving-empty-action:focus {
+  background: #0b655e;
+  color: #fff;
+  text-decoration: none;
+  transform: translateY(-1px);
+}
+
+.slow-moving-empty-action:focus-visible {
+  outline: 3px solid rgba(15, 118, 110, .25);
+  outline-offset: 3px;
+}
+
+body.theme-dark .slow-moving-modern-empty-state {
+  border-color: #2b414b;
+  background: linear-gradient(180deg, #152332 0%, #122b2b 100%);
+  box-shadow: none;
+}
+
+body.theme-dark .slow-moving-modern-empty-state .slow-moving-empty-icon {
+  border-color: #285b55;
+  background: #183c38;
+  color: #93d8cc;
+}
+
+body.theme-dark .slow-moving-empty-eyebrow {
+  color: #8bd0c3;
+}
+
+body.theme-dark .slow-moving-modern-empty-state h2 {
+  color: #f1f5f9;
+}
+
+body.theme-dark .slow-moving-modern-empty-state p {
+  color: #a5b6c1;
+}
+
+body.theme-dark .slow-moving-empty-action {
+  border-color: #277e73;
+  background: #176e65;
+  color: #fff;
+}
+
+@media (max-width: 767.98px) {
+  .slow-moving-modern-empty-state {
+    min-height: 205px;
+    margin: .15rem 0 .8rem;
+    padding: 1.65rem 1rem;
+    border-radius: .95rem;
+  }
+
+  .slow-moving-modern-empty-state .slow-moving-empty-icon {
+    width: 48px;
+    height: 48px;
+    margin-bottom: .75rem;
+  }
+
+  .slow-moving-empty-icon svg {
+    width: 24px;
+    height: 24px;
+  }
+
+  .slow-moving-modern-empty-state h2 {
+    font-size: .98rem;
+  }
+
+  .slow-moving-modern-empty-state p {
+    max-width: 340px;
+    font-size: .7rem;
+  }
+
+  .slow-moving-empty-action {
+    min-height: 38px;
+    margin-top: .85rem;
+  }
+}
