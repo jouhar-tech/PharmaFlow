@@ -129,21 +129,20 @@ public sealed class PharmaFlowPushNotificationService : IPharmaFlowPushNotificat
 
         try
         {
-            // Report the live stock value being monitored, not a claim that this
-            // amount has already been saved. The same batch can match several
-            // categories, so the combined total is calculated from a unique batch set.
+            // Monthly stock-value report requested by pharmacy owners.
+            // Category values are added as separate indicators; a batch matching
+            // multiple categories contributes to each category amount.
             var stockWatch = await GetMonthlyStockWatchStatsAsync(profileId, cancellationToken);
             var culture = System.Globalization.CultureInfo.GetCultureInfo("en-IN");
             var body =
-                $"Inventory value under watch: ₹{stockWatch.TotalValue.ToString("N2", culture)}. " +
-                $"Expiring: ₹{stockWatch.ExpiringValue.ToString("N2", culture)} • " +
+                $"Total stock value highlighted by PharmaHex this month: ₹{stockWatch.TotalValue.ToString("N2", culture)}. " +
+                $"Expiring stock: ₹{stockWatch.ExpiringValue.ToString("N2", culture)} • " +
                 $"Low stock: ₹{stockWatch.LowStockValue.ToString("N2", culture)} • " +
-                $"Slow moving: ₹{stockWatch.SlowMovingValue.ToString("N2", culture)}. " +
-                "Each batch is counted once in the total.";
+                $"Slow moving: ₹{stockWatch.SlowMovingValue.ToString("N2", culture)}.";
 
             var delivered = await SendToProfileAsync(
                 profileId,
-                "PharmaHex Monthly Stock Watch",
+                "Your PharmaHex Monthly Stock Value",
                 body,
                 "/Home/Index",
                 cancellationToken);
@@ -313,19 +312,9 @@ public sealed class PharmaFlowPushNotificationService : IPharmaFlowPushNotificat
                         : batch.SellingUnitPrice)),
                     cancellationToken) ?? 0m);
 
-        // One row per product batch is summed once even if it is low-stock,
-        // expiring and slow-moving at the same time.
-        var totalValue = await usableBatches
-            .Where(batch =>
-                (batch.ExpiryDate >= today && batch.ExpiryDate <= expiryCutoff) ||
-                batch.QuantityOnHand < 3m ||
-                slowMovingProductIds.Contains(batch.ProductId))
-            .SumAsync(batch => (decimal?)(
-                batch.QuantityOnHand *
-                (batch.PurchaseUnitPrice > 0m
-                    ? batch.PurchaseUnitPrice
-                    : batch.SellingUnitPrice)),
-                cancellationToken) ?? 0m;
+        // Follow the requested monthly summary exactly: add the three category
+        // values. Products qualifying in multiple categories contribute to each.
+        var totalValue = expiringValue + lowStockValue + slowMovingValue;
 
         return (totalValue, expiringValue, lowStockValue, slowMovingValue);
     }
