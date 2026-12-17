@@ -41,6 +41,10 @@ public sealed class CustomersController : Controller
             searchTerm = searchTerm[..80];
 
         var normalizedFilter = NormalizeFilter(filter);
+        var indiaTimeZone = TimeZoneInfo.FindSystemTimeZoneById(
+            OperatingSystem.IsWindows() ? "India Standard Time" : "Asia/Kolkata");
+        var today = DateOnly.FromDateTime(
+            TimeZoneInfo.ConvertTimeFromUtc(DateTime.UtcNow, indiaTimeZone));
 
         var balanceRows = await _dbContext.CustomerLedgerEntries
             .AsNoTracking()
@@ -119,7 +123,21 @@ public sealed class CustomersController : Controller
         HashSet<long>? filterIds = null;
         if (normalizedFilter != "all")
         {
-            if (normalizedFilter == "settled")
+            if (normalizedFilter == "reminders-due")
+            {
+                filterIds = (await _dbContext.CustomerReminders
+                    .AsNoTracking()
+                    .Where(reminder =>
+                        reminder.ProfileId == profileId &&
+                        (reminder.Status == "Pending" || reminder.Status == "Ordered") &&
+                        reminder.ReminderDate.HasValue &&
+                        reminder.ReminderDate.Value <= today)
+                    .Select(reminder => reminder.CustomerId)
+                    .Distinct()
+                    .ToListAsync(cancellationToken))
+                    .ToHashSet();
+            }
+            else if (normalizedFilter == "settled")
             {
                 var allCustomerIds = await customerQuery
                     .Select(customer => customer.CustomerId)
@@ -938,6 +956,7 @@ public sealed class CustomersController : Controller
         {
             "owed-to-you" => "owed-to-you",
             "owed-by-you" => "owed-by-you",
+            "reminders-due" => "reminders-due",
             "settled" => "settled",
             _ => "all"
         };
