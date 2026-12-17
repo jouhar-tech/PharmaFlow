@@ -79,43 +79,23 @@
         const updateCameraCaptureUi = () => {
             const count = cameraFiles.length;
             const remaining = Math.max(0, MAX_CAMERA_FILES - count);
-            const pageLabel = count === 1 ? "page" : "pages";
 
-            if (cameraPage) {
-                cameraPage.textContent = count === 0
-                    ? "Ready to scan"
-                    : count + " " + pageLabel + " captured";
-            }
-
-            if (cameraPageCount)
-                cameraPageCount.textContent = count + " / " + MAX_CAMERA_FILES;
-
-            if (cameraPageHint) {
-                if (count === 0) {
-                    cameraPageHint.textContent = "Position your invoice, then tap Take photo.";
-                } else if (remaining === 0) {
-                    cameraPageHint.textContent = "Maximum 20 pages reached. Finish and upload your invoice.";
-                } else {
-                    cameraPageHint.textContent =
-                        count + " " + pageLabel + " ready. Take another photo or tap Finish & Upload.";
-                }
-            }
+            // Match the native scanner flow: show the next page number,
+            // switch Gallery to Delete after the first capture, and reveal
+            // the compact check/count action only when a page exists.
+            if (cameraPage)
+                cameraPage.textContent = "Page " + (count + 1);
 
             if (cameraDone) {
-                cameraDone.disabled = count === 0;
+                cameraDone.hidden = count === 0;
                 cameraDone.setAttribute(
                     "aria-label",
-                    count === 0
-                        ? "Capture at least one invoice page before uploading"
-                        : "Finish and upload " + count + " invoice " + pageLabel
+                    "Finish and upload " + count + (count === 1 ? " invoice page" : " invoice pages")
                 );
             }
 
-            if (cameraDoneCount) {
-                cameraDoneCount.textContent = count === 0
-                    ? "Capture at least 1 page"
-                    : count + " " + pageLabel + " ready to upload";
-            }
+            if (cameraDoneCount)
+                cameraDoneCount.textContent = String(count);
 
             if (cameraShutter) {
                 cameraShutter.disabled = remaining === 0;
@@ -125,12 +105,14 @@
                 );
             }
 
-            if (cameraShutterLabel) {
-                cameraShutterLabel.textContent = count === 0 ? "Take photo" : "Add next page";
+            if (cameraGallery) {
+                cameraGallery.classList.toggle("has-captured-pages", count > 0);
+                cameraGallery.setAttribute(
+                    "aria-label",
+                    count > 0 ? "Delete last captured invoice page" : "Choose invoice from gallery"
+                );
+                cameraGallery.title = count > 0 ? "Delete last captured page" : "Gallery";
             }
-
-            if (cameraGallery)
-                cameraGallery.disabled = remaining === 0;
         };
 
         const stopCamera = () => {
@@ -1010,6 +992,12 @@
 
         cameraClose?.addEventListener("click", () => closeCamera(true));
         cameraGallery?.addEventListener("click", () => {
+            if (cameraFiles.length > 0) {
+                cameraFiles.pop();
+                updateCameraCaptureUi();
+                return;
+            }
+
             if (uploadInput) {
                 uploadInput.value = "";
                 uploadInput.click();
