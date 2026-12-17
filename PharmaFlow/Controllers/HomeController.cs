@@ -102,7 +102,10 @@ namespace PharmaFlow.Controllers
                             !batch.IsQuarantined &&
                             batch.QuantityOnHand > 0))
                     .Where(product =>
-                        !product.Batches.Any(batch => batch.UpdatedAt > slowMovingCutoffUtc) &&
+                        !product.Batches.Any(batch =>
+                            batch.IsActive &&
+                            !batch.IsQuarantined &&
+                            batch.UpdatedAt > slowMovingCutoffUtc) &&
                         !_dbContext.SalesBillItems.Any(item =>
                             item.ProductId == product.ProductId &&
                             item.Bill.ProfileId == profileId &&
