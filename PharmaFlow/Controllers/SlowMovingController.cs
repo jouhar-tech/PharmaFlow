@@ -55,8 +55,14 @@ public sealed class SlowMovingController : Controller
                 AddedToInventoryAt = product.CreatedAt,
                 // Ignore updates to inactive or quarantined historical batches;
                 // only a usable inventory batch should reset the slow-moving clock.
+                // Only a currently usable stock batch represents renewed
+                // inventory activity. Empty batches left after sales must not hide
+                // the remaining product from the slow-moving list.
                 LatestBatchActivityAt = product.Batches
-                    .Where(batch => batch.IsActive && !batch.IsQuarantined)
+                    .Where(batch =>
+                        batch.IsActive &&
+                        !batch.IsQuarantined &&
+                        batch.QuantityOnHand > 0m)
                     .Select(batch => (DateTime?)batch.UpdatedAt)
                     .Max(),
                 Quantity = product.Batches
