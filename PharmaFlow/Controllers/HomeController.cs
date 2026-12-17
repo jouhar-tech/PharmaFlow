@@ -105,6 +105,7 @@ namespace PharmaFlow.Controllers
                         !product.Batches.Any(batch =>
                             batch.IsActive &&
                             !batch.IsQuarantined &&
+                            batch.QuantityOnHand > 0m &&
                             batch.UpdatedAt > slowMovingCutoffUtc) &&
                         !_dbContext.SalesBillItems.Any(item =>
                             item.ProductId == product.ProductId &&
