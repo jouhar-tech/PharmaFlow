@@ -261,7 +261,10 @@ public sealed class PharmaFlowPushNotificationService : IPharmaFlowPushNotificat
                     !batch.IsQuarantined &&
                     batch.QuantityOnHand > 0m))
             .Where(product =>
-                !product.Batches.Any(batch => batch.UpdatedAt > slowMovingCutoffUtc) &&
+                !product.Batches.Any(batch =>
+                    batch.IsActive &&
+                    !batch.IsQuarantined &&
+                    batch.UpdatedAt > slowMovingCutoffUtc) &&
                 !_db.SalesBillItems.Any(item =>
                     item.ProductId == product.ProductId &&
                     item.Bill.ProfileId == profileId &&
