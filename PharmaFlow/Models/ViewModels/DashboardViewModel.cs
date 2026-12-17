@@ -24,7 +24,15 @@ namespace PharmaFlow.Models.ViewModels
 
         public int CustomersWithOutstanding { get; init; }
 
+        public decimal CustomerPayableAmount { get; init; }
+
+        public int CustomersOwedByYou { get; init; }
+
         public int RemindersDueCount { get; init; }
+
+        public long? DueReminderCustomerId { get; init; }
+
+        public int DueReminderCustomerCount { get; init; }
 
         public int PendingSupplierInvoiceCount { get; init; }
 
