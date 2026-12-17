@@ -817,7 +817,7 @@ body.pharma-camera-open {
 .pharma-camera-tip {
     position: absolute;
     z-index: 2;
-    top: calc(50% - 32.25vw - 4.2rem);
+    top: calc(50% - 32.25vw - 6rem);
     left: 1rem;
     right: 1rem;
     max-width: 560px;
@@ -909,8 +909,8 @@ body.pharma-camera-open {
     white-space: nowrap;
 }
 
-.pharma-camera-frame[data-orientation="portrait"] ~ .pharma-camera-tip {
-    top: calc(50% - min(57.33vw, 27.5vh) - 4.2rem);
+.pharma-camera-view.is-portrait .pharma-camera-tip {
+    top: calc(50% - min(57.33vw, 27.5vh) - 6rem);
 }
 
 .pharma-camera-bottom {
@@ -1013,7 +1013,7 @@ body.pharma-camera-open {
     }
 
     .pharma-camera-tip {
-        top: calc(50% - 32.25vw - 4rem);
+        top: calc(50% - 32.25vw - 6rem);
         left: .7rem;
         right: .7rem;
         padding: .58rem .7rem;
