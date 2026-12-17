@@ -245,8 +245,6 @@ namespace PharmaFlow.Controllers
                 remindersDueCount = await dueRemindersQuery.CountAsync(cancellationToken);
 
                 var dueReminderCustomerIds = await dueRemindersQuery
-                    .OrderBy(reminder => reminder.ReminderDate)
-                    .ThenBy(reminder => reminder.CreatedAt)
                     .Select(reminder => reminder.CustomerId)
                     .Distinct()
                     .Take(2)
