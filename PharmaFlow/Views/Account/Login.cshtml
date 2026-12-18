@@ -176,8 +176,9 @@
             text-align:center;
             color:#87909d;
             font-size:11px;
-            line-height:1.45;
+            line-height:1.6;
         }
+        .auth-legal a{color:#176fa4;font-weight:700;text-decoration:underline;text-underline-offset:2px}
         .login-loading-overlay{
             position:fixed;inset:0;z-index:2000;
             display:flex;align-items:center;justify-content:center;
@@ -290,7 +291,12 @@
             <p class="auth-switch">New to PharmaHex? <a asp-action="Signup">Sign Up</a></p>
         </section>
 
-        <p class="auth-legal">By continuing, you agree to our Terms and Privacy Policy.</p>
+        <p class="auth-legal">
+            Please review our
+            <a href="https://jouhar-tech.github.io/PharmaHex-Website/terms.html">Terms and Conditions</a>
+            and
+            <a href="https://jouhar-tech.github.io/PharmaHex-Website/privacy.html">Privacy Policy</a>.
+        </p>
     </main>
 </div>
 

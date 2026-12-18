@@ -21148,3 +21148,19 @@ body.theme-dark .slow-moving-empty-action {
     margin-top: .85rem;
   }
 }
+
+
+/* Legal links in the app shell footer. */
+.app-footer-legal {
+    display: inline-flex;
+    align-items: center;
+    justify-content: flex-end;
+    flex-wrap: wrap;
+    gap: .85rem;
+}
+.app-footer-legal a { white-space: nowrap; }
+.app-footer-legal a:hover { text-decoration: underline; }
+@media (max-width: 575.98px) {
+    .app-footer { align-items: flex-start; flex-wrap: wrap; }
+    .app-footer-legal { justify-content: flex-start; gap: .7rem; }
+}

@@ -136,8 +136,9 @@
             text-align:center;
             color:#87909d;
             font-size:11px;
-            line-height:1.45;
+            line-height:1.6;
         }
+        .auth-legal a{color:#176fa4;font-weight:700;text-decoration:underline;text-underline-offset:2px}
         @@media (max-width:520px){
             body{padding:0;align-items:stretch}
             .auth-page{max-width:none}
@@ -205,7 +206,13 @@
             <p class="auth-switch">Already have an account? <a asp-action="Login">Login</a></p>
         </section>
 
-        <p class="auth-legal">By continuing, you agree to our Terms and Privacy Policy.</p>
+        <p class="auth-legal">
+            Please review our
+            <a href="https://jouhar-tech.github.io/PharmaHex-Website/terms.html">Terms and Conditions</a>
+            and
+            <a href="https://jouhar-tech.github.io/PharmaHex-Website/privacy.html">Privacy Policy</a>
+            before creating your account.
+        </p>
     </main>
 </div>
 

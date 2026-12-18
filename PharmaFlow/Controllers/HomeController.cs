@@ -550,7 +550,7 @@ namespace PharmaFlow.Controllers
 
         public IActionResult Privacy()
         {
-            return View();
+            return Redirect("https://jouhar-tech.github.io/PharmaHex-Website/privacy.html");
         }
 
         [ResponseCache(Duration = 0, Location = ResponseCacheLocation.None, NoStore = true)]
