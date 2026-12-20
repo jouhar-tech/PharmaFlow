@@ -341,6 +341,175 @@
         </div>
     </div>
 
+    @if (ViewData["SubscriptionAccessRestricted"] is true &&
+         ViewData["SubscriptionAccessShowPopup"] is true)
+    {
+        <div class="subscription-restriction-overlay" id="subscriptionRestrictionPopup" role="dialog" aria-modal="true" aria-labelledby="subscriptionRestrictionTitle">
+            <section class="subscription-restriction-dialog">
+                <div class="subscription-restriction-icon" aria-hidden="true">!</div>
+                <span class="subscription-restriction-eyebrow">PHARMAHEX SUBSCRIPTION</span>
+                <h2 id="subscriptionRestrictionTitle">Your plan has ended</h2>
+                <p>@ViewData["SubscriptionAccessMessage"]</p>
+                <div class="subscription-restriction-allowed">
+                    <strong>What you can still do</strong>
+                    <span>✓ View your existing products, customers, bills and reports</span>
+                    <span>✓ Create bills using products already in your inventory</span>
+                </div>
+                <div class="subscription-restriction-actions">
+                    <a class="subscription-restriction-upgrade" asp-controller="Profile" asp-action="UnlimitedPlan">View Unlimited Plans</a>
+                    <button type="button" class="subscription-restriction-dismiss" id="dismissSubscriptionRestriction">Continue with limited access</button>
+                </div>
+                <small>Existing data will remain available. Upgrade to restore full app functionality.</small>
+            </section>
+        </div>
+    }
+
+    <style>
+        .subscription-restriction-banner {
+            position: sticky;
+            top: 0;
+            z-index: 1040;
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            gap: .8rem;
+            padding: .65rem 1rem;
+            border-bottom: 1px solid #f3d39b;
+            background: #fff8e8;
+            color: #7c4a03;
+            font-size: .76rem;
+        }
+        .subscription-restriction-banner > div {
+            display: flex;
+            flex-wrap: wrap;
+            align-items: baseline;
+            gap: .2rem .55rem;
+        }
+        .subscription-restriction-banner strong { font-weight: 850; }
+        .subscription-restriction-banner span { color: #805d28; }
+        .subscription-restriction-banner a {
+            flex: 0 0 auto;
+            padding: .45rem .75rem;
+            border-radius: .55rem;
+            background: #0f766e;
+            color: #fff;
+            font-size: .7rem;
+            font-weight: 800;
+            text-decoration: none;
+        }
+        .subscription-restriction-overlay {
+            position: fixed;
+            inset: 0;
+            z-index: 12000;
+            display: grid;
+            place-items: center;
+            padding: 1rem;
+            background: rgba(15, 23, 42, .62);
+            backdrop-filter: blur(3px);
+        }
+        .subscription-restriction-dialog {
+            width: min(100%, 460px);
+            padding: 1.5rem;
+            border: 1px solid #e5eaf0;
+            border-radius: 1.15rem;
+            background: #fff;
+            box-shadow: 0 24px 70px rgba(15,23,42,.24);
+            color: #172b3b;
+        }
+        .subscription-restriction-icon {
+            display: grid;
+            place-items: center;
+            width: 42px;
+            height: 42px;
+            margin-bottom: .8rem;
+            border-radius: 50%;
+            background: #fff1d6;
+            color: #a45a00;
+            font-size: 1.3rem;
+            font-weight: 900;
+        }
+        .subscription-restriction-eyebrow {
+            color: #0f766e;
+            font-size: .62rem;
+            font-weight: 900;
+            letter-spacing: .09em;
+        }
+        .subscription-restriction-dialog h2 {
+            margin: .35rem 0 .55rem;
+            color: #142536;
+            font-size: 1.35rem;
+            font-weight: 900;
+        }
+        .subscription-restriction-dialog p {
+            margin: 0;
+            color: #607080;
+            font-size: .82rem;
+            line-height: 1.6;
+        }
+        .subscription-restriction-allowed {
+            display: grid;
+            gap: .45rem;
+            margin: 1rem 0;
+            padding: .85rem;
+            border: 1px solid #cde9df;
+            border-radius: .75rem;
+            background: #f2faf6;
+            color: #176d5e;
+            font-size: .74rem;
+        }
+        .subscription-restriction-allowed strong { font-size: .78rem; }
+        .subscription-restriction-actions {
+            display: grid;
+            gap: .55rem;
+        }
+        .subscription-restriction-upgrade,
+        .subscription-restriction-dismiss {
+            display: block;
+            width: 100%;
+            padding: .75rem 1rem;
+            border: 0;
+            border-radius: .65rem;
+            text-align: center;
+            font-size: .78rem;
+            font-weight: 850;
+            text-decoration: none;
+            cursor: pointer;
+        }
+        .subscription-restriction-upgrade {
+            background: #0f766e;
+            color: #fff;
+        }
+        .subscription-restriction-dismiss {
+            background: #f1f5f9;
+            color: #475569;
+        }
+        .subscription-restriction-dialog > small {
+            display: block;
+            margin-top: .8rem;
+            color: #82909d;
+            font-size: .65rem;
+            line-height: 1.45;
+            text-align: center;
+        }
+        @@media (max-width: 575.98px) {
+            .subscription-restriction-banner { align-items: flex-start; padding: .6rem .7rem; }
+            .subscription-restriction-banner > div { display: grid; }
+            .subscription-restriction-banner span { font-size: .67rem; }
+            .subscription-restriction-dialog { padding: 1.15rem; }
+        }
+    </style>
+    <script>
+        (() => {
+            const popup = document.getElementById('subscriptionRestrictionPopup');
+            const dismiss = document.getElementById('dismissSubscriptionRestriction');
+            const close = () => popup?.remove();
+            dismiss?.addEventListener('click', close);
+            popup?.addEventListener('click', event => {
+                if (event.target === popup) close();
+            });
+        })();
+    </script>
+
     <script src="~/lib/jquery/dist/jquery.min.js"></script>
     <script src="~/lib/bootstrap/dist/js/bootstrap.bundle.min.js"></script>
     <script src="~/js/site.js" asp-append-version="true"></script>
@@ -533,3 +702,13 @@
     @await RenderSectionAsync("Scripts", required: false)
 </body>
 </html>
+    @if (ViewData["SubscriptionAccessRestricted"] is true)
+    {
+        <div class="subscription-restriction-banner" role="status">
+            <div>
+                <strong>Limited access · @ViewData["SubscriptionAccessPlanType"]</strong>
+                <span>You can view saved records and create bills using existing stock. Other changes are disabled until you upgrade.</span>
+            </div>
+            <a asp-controller="Profile" asp-action="UnlimitedPlan">Upgrade plan</a>
+        </div>
+    }
