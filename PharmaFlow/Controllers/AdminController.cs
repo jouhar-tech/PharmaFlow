@@ -117,6 +117,10 @@ public sealed class AdminController : Controller
                  (!p.SubscriptionEndsAt.HasValue || p.SubscriptionEndsAt >= nowUtc),
             cancellationToken);
 
+        var freePlanProfiles = await allProfiles.CountAsync(
+            p => p.SubscriptionPlan == "free",
+            cancellationToken);
+
         var activeFreeTrialQuery = allProfiles.Where(p =>
             p.SubscriptionPlan != "unlimited" &&
             p.CreatedAt >= activeTrialStartUtc &&
@@ -171,9 +175,7 @@ public sealed class AdminController : Controller
         }
         else if (normalizedPlan == "free")
         {
-            baseQuery = baseQuery.Where(p =>
-                p.SubscriptionPlan != "unlimited" ||
-                (p.SubscriptionEndsAt.HasValue && p.SubscriptionEndsAt < nowUtc));
+            baseQuery = baseQuery.Where(p => p.SubscriptionPlan == "free");
         }
 
         switch (normalizedSubscriptionStatus)
@@ -424,6 +426,7 @@ public sealed class AdminController : Controller
             ActiveProfiles = activeProfiles,
             InactiveProfiles = inactiveProfiles,
             UnlimitedShops = unlimitedShops,
+            FreePlanProfiles = freePlanProfiles,
             ActiveFreeTrials = activeFreeTrials,
             PlanEndedProfiles = planEndedProfiles,
             ExpiringWithin30Days = expiringWithin30Days,
