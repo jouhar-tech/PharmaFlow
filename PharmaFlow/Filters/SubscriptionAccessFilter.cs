@@ -25,6 +25,9 @@ public sealed class SubscriptionAccessFilter : IAsyncActionFilter
         ("Billing", "Generate"),
         ("Profile", "RequestSubscription"),
         ("Branches", "Switch"),
+        ("Account", "Login"),
+        ("Account", "Signup"),
+        ("Account", "GoogleNativeSignIn"),
         ("Account", "Logout"),
         ("Account", "TouchSession")
     ];
@@ -115,8 +118,8 @@ public sealed class SubscriptionAccessFilter : IAsyncActionFilter
         }
 
         var isJsonRequest =
-            httpContext.Request.Headers.XRequestedWith == "XMLHttpRequest" ||
-            httpContext.Request.Headers.Accept.Any(value =>
+            httpContext.Request.Headers["X-Requested-With"] == "XMLHttpRequest" ||
+            httpContext.Request.Headers["Accept"].Any(value =>
                 value?.Contains("application/json", StringComparison.OrdinalIgnoreCase) == true);
 
         if (isJsonRequest)
