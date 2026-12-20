@@ -21259,3 +21259,13 @@ body.theme-dark .slow-moving-empty-action {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
 }
+
+
+.pharma-admin-stat small {
+  display: block;
+  margin-top: .28rem;
+  color: #83919b;
+  font-size: .52rem;
+  line-height: 1.25;
+  font-weight: 650;
+}
