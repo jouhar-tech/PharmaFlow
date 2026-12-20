@@ -110,6 +110,24 @@
                 </div>
             </div>
 
+            <div class="pharma-admin-current-plan-summary @(Model.IsCurrentPlanEnded ? "is-ended" : "is-active")">
+                <div>
+                    <span>Current access status</span>
+                    <strong>@Model.CurrentPlanStatus</strong>
+                </div>
+                @if (Model.EffectivePlanEndsAt.HasValue)
+                {
+                    <div>
+                        <span>@(Model.SubscriptionPlan == "unlimited" ? "Paid plan ends" : "Free trial ends")</span>
+                        <strong>@Model.EffectivePlanEndsAt.Value.ToString("dd MMM yyyy")</strong>
+                    </div>
+                }
+                @if (Model.SubscriptionPlan != "unlimited")
+                {
+                    <p>The free trial is calculated from this shop profile's creation date plus 30 calendar days, matching the app's More and Switch Branch screens. No paid-plan start or end date is stored for a free-trial profile.</p>
+                }
+            </div>
+
             <div class="pharma-admin-subscription-grid">
                 <label>
                     Plan
@@ -120,19 +138,19 @@
                 </label>
 
                 <label>
-                    Start Date
+                    Paid Plan Start Date
                     <input asp-for="SubscriptionStartsAt" type="date" id="adminSubscriptionStart" />
                 </label>
 
                 <label>
-                    End Date
+                    Paid Plan End Date
                     <input asp-for="SubscriptionEndsAt" type="date" id="adminSubscriptionEnd" />
                 </label>
             </div>
 
             <div class="pharma-admin-subscription-help">
-                <strong>Manage subscription period</strong>
-                <span>Set a future end date to extend access. Move the end date earlier to reduce access. Leave End Date empty for an Unlimited plan with no expiry.</span>
+                <strong>Manage paid subscription period</strong>
+                <span>These dates apply only to the Unlimited Plan. Set an end date to control paid access; leave Paid Plan End Date empty for Unlimited access with no expiry. Free-trial dates are calculated separately from the shop profile creation date.
             </div>
 
             <div class="pharma-admin-form-actions">
