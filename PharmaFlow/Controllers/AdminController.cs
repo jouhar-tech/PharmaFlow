@@ -241,7 +241,7 @@ public sealed class AdminController : Controller
             // Parse a Supabase User ID as a Guid and compare it directly rather than
             // relying on provider-specific Guid.ToString() SQL translation.
             if (Guid.TryParse(normalizedSearch, out var searchedUserId))
-                textMatches = textMatches.Union(allProfiles.Where(p => p.UserId == searchedUserId));
+                textMatches = textMatches.Union(baseQuery.Where(p => p.UserId == searchedUserId));
 
             baseQuery = textMatches;
         }
