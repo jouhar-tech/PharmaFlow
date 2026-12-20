@@ -122,6 +122,17 @@
     @await RenderSectionAsync("Styles", required: false)
 </head>
 <body data-pharmahex-authenticated="@(isAuthenticated ? "true" : "false")" class="@(isMedianApp ? "median-app " : "")@((isHomeDashboard ? "home-dashboard-page " : "") + (isExpiryProductsPage ? "expiry-products-page " : "") + (isInventoryPage ? "inventory-page " : "") + (isSlowMovingPage ? "slow-moving-page-body " : "") + (isMorePage ? "more-page " : "") + (isSettingsPage ? "settings-page-body " : "") + (isLowStockPage ? "low-stock-page " : "") + (isReorderPage ? "reorder-list-page-body " : "") + (isReportsPage ? "reports-page " : "") + (isStaffAddPage ? "staff-add-page " : "") + (isUnlimitedPlanPage ? "unlimited-plan-detail-page " : "") + (isFeedbackPage ? "feedback-page " : "") + (isBillingCreatePage ? "billing-create-page-body " : "") + (isBillingGeneratedPage ? "billing-generated-page-body " : "") + (isBillsPage ? "bills-page-body " : "") + (isBillDetailsPage ? "bill-details-page-body " : "") + (isCustomersPage ? "customer-management-page-body " : "") + (isCustomerAddPage ? "customer-form-page-body " : "") + (isCustomerDetailsPage ? "customer-details-page-body " : "") + (isCustomerPaymentPage ? "customer-payment-page-body " : "") + (isCustomerReminderPage ? "customer-reminder-page-body " : "") + (isInventoryDetailsPage ? "inventory-details-page-body " : "") + (isInventoryActionPage ? "inventory-action-page-body " : "") + (isPurchasePage ? "purchase-page-body " : "") + (isPurchaseDistributorPage ? "purchase-distributor-page-body " : "") + (isInvoiceReviewPage ? "invoice-review-page-body " : "") + (isAdminPage ? "admin-page-body " : "") + (isAccountProfilePage ? "account-profile-page-body " : "") + (isNotificationsPage ? "notifications-page-body " : ""))">
+    @if (ViewData["SubscriptionAccessRestricted"] is true)
+    {
+        <div class="subscription-restriction-banner" role="status">
+            <div>
+                <strong>Limited access · @ViewData["SubscriptionAccessPlanType"]</strong>
+                <span>You can view saved records and create bills using existing stock. Other changes are disabled until you upgrade.</span>
+            </div>
+            <a asp-controller="Profile" asp-action="UnlimitedPlan">Upgrade plan</a>
+        </div>
+    }
+
     <div id="globalPageProgress" class="global-page-progress" role="progressbar" aria-label="Loading page" aria-valuemin="0" aria-valuemax="100" aria-valuetext="Loading" aria-hidden="true">
         <span class="global-page-progress-track"></span>
     </div>
@@ -702,13 +713,3 @@
     @await RenderSectionAsync("Scripts", required: false)
 </body>
 </html>
-    @if (ViewData["SubscriptionAccessRestricted"] is true)
-    {
-        <div class="subscription-restriction-banner" role="status">
-            <div>
-                <strong>Limited access · @ViewData["SubscriptionAccessPlanType"]</strong>
-                <span>You can view saved records and create bills using existing stock. Other changes are disabled until you upgrade.</span>
-            </div>
-            <a asp-controller="Profile" asp-action="UnlimitedPlan">Upgrade plan</a>
-        </div>
-    }
