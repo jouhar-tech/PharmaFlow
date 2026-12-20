@@ -21164,3 +21164,80 @@ body.theme-dark .slow-moving-empty-action {
     .app-footer { align-items: flex-start; flex-wrap: wrap; }
     .app-footer-legal { justify-content: flex-start; gap: .7rem; }
 }
+
+
+/* Admin dashboard: subscription lifecycle clarity. */
+.pharma-admin-badge.trial {
+  background: #e2f5ed;
+  color: #18745f;
+}
+.pharma-admin-badge.danger {
+  background: #fde8e8;
+  color: #b42332;
+}
+.pharma-admin-stat.is-ended {
+  border-top: 3px solid #c45b68;
+}
+.pharma-admin-stat.is-critical {
+  border-top: 3px solid #c45b68;
+}
+.pharma-admin-mini-action {
+  flex: 0 0 auto;
+  color: #24796e;
+  font-size: .62rem;
+  font-weight: 850;
+  text-decoration: none;
+}
+.pharma-admin-mini-action:hover {
+  text-decoration: underline;
+}
+.pharma-admin-current-plan-summary {
+  display: flex;
+  align-items: flex-start;
+  flex-wrap: wrap;
+  gap: .7rem 1.5rem;
+  margin: 0 0 .8rem;
+  padding: .8rem .9rem;
+  border: 1px solid #cde9df;
+  border-radius: .7rem;
+  background: #f2faf6;
+}
+.pharma-admin-current-plan-summary.is-ended {
+  border-color: #f2c9cc;
+  background: #fff6f6;
+}
+.pharma-admin-current-plan-summary > div {
+  min-width: 150px;
+}
+.pharma-admin-current-plan-summary span,
+.pharma-admin-current-plan-summary strong {
+  display: block;
+}
+.pharma-admin-current-plan-summary span {
+  color: #70837d;
+  font-size: .56rem;
+  font-weight: 850;
+  text-transform: uppercase;
+}
+.pharma-admin-current-plan-summary strong {
+  margin-top: .2rem;
+  color: #176d5e;
+  font-size: .76rem;
+  font-weight: 900;
+}
+.pharma-admin-current-plan-summary.is-ended strong {
+  color: #b42332;
+}
+.pharma-admin-current-plan-summary p {
+  flex-basis: 100%;
+  margin: 0;
+  color: #73817d;
+  font-size: .62rem;
+  line-height: 1.5;
+}
+@media (max-width: 650px) {
+  .pharma-admin-current-plan-summary {
+    flex-direction: column;
+    gap: .55rem;
+  }
+}
