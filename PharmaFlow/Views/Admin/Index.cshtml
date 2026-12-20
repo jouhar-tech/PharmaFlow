@@ -8,7 +8,7 @@
         <div>
             <span class="pharma-admin-eyebrow">PharmaHex Control Center</span>
             <h1>Admin Dashboard</h1>
-            <p>Manage users, account status and subscriptions from one private portal.</p>
+            <p>Manage shop profiles, account activity and each shop's subscription lifecycle.</p>
         </div>
         <form asp-controller="Admin" asp-action="Logout" method="post">
             @Html.AntiForgeryToken()
@@ -21,61 +21,67 @@
         <div class="pharma-admin-alert">@message</div>
     }
 
-    <section class="pharma-admin-stat-grid">
-        <a class="pharma-admin-stat" href="@Url.Action("Index", "Admin", new { status = "all", plan = "all" })">
-            <span>Total Users</span><strong>@Model.TotalUsers</strong>
+    <section class="pharma-admin-stat-grid" aria-label="Profile and subscription summary">
+        <a class="pharma-admin-stat" href="@Url.Action("Index", "Admin")">
+            <span>Total Shop Profiles</span><strong>@Model.TotalProfiles</strong>
         </a>
-        <a class="pharma-admin-stat is-active" href="@Url.Action("Index", "Admin", new { status = "active", plan = "all" })">
-            <span>Active Users</span><strong>@Model.ActiveUsers</strong>
+        <a class="pharma-admin-stat is-active" href="@Url.Action("Index", "Admin", new { status = "active" })">
+            <span>Active Profiles</span><strong>@Model.ActiveProfiles</strong>
         </a>
-        <a class="pharma-admin-stat is-inactive" href="@Url.Action("Index", "Admin", new { status = "inactive", plan = "all" })">
-            <span>Inactive Users</span><strong>@Model.InactiveUsers</strong>
+        <a class="pharma-admin-stat is-inactive" href="@Url.Action("Index", "Admin", new { status = "inactive" })">
+            <span>Inactive Profiles</span><strong>@Model.InactiveProfiles</strong>
         </a>
-        <a class="pharma-admin-stat is-unlimited" href="@Url.Action("Unlimited", "Admin")">
-            <span>Unlimited Users</span><strong>@Model.UnlimitedUsers</strong>
+        <a class="pharma-admin-stat is-unlimited" href="@Url.Action("Index", "Admin", new { subscriptionStatus = "unlimited" })">
+            <span>Unlimited Shops</span><strong>@Model.UnlimitedShops</strong>
         </a>
-        <a class="pharma-admin-stat is-free" href="@Url.Action("Index", "Admin", new { plan = "free" })">
-            <span>Free Users</span><strong>@Model.FreeUsers</strong>
+        <a class="pharma-admin-stat is-free" href="@Url.Action("Index", "Admin", new { subscriptionStatus = "active-trial" })">
+            <span>Active Free Trials</span><strong>@Model.ActiveFreeTrials</strong>
         </a>
-        <a class="pharma-admin-stat is-warning" href="@Url.Action("Unlimited", "Admin")">
-            <span>Expiring in 30 Days</span><strong>@Model.ExpiringSoonUsers</strong>
+        <a class="pharma-admin-stat is-ended" href="@Url.Action("Index", "Admin", new { subscriptionStatus = "ended" })">
+            <span>Plan Ended</span><strong>@Model.PlanEndedProfiles</strong>
+        </a>
+        <a class="pharma-admin-stat is-warning" href="@Url.Action("Index", "Admin", new { subscriptionStatus = "expiring-30" })">
+            <span>Expiring in 30 Days</span><strong>@Model.ExpiringWithin30Days</strong>
+        </a>
+        <a class="pharma-admin-stat is-critical" href="@Url.Action("Index", "Admin", new { subscriptionStatus = "expiring-15" })">
+            <span>Expiring in 15 Days</span><strong>@Model.ExpiringWithin15Days</strong>
         </a>
     </section>
 
     <section class="pharma-admin-tools-grid">
         <a href="@Url.Action("Unlimited", "Admin")" class="pharma-admin-tool-card">
-            <strong>Unlimited Plan Users</strong>
-            <span>Edit dates, extend plans or remove Unlimited access.</span>
+            <strong>Unlimited Plan Management</strong>
+            <span>Review active paid shops, extend end dates or remove Unlimited access.</span>
             <b>Open →</b>
         </a>
         <div class="pharma-admin-tool-card">
-            <strong>Activity Monitor</strong>
-            <span>Active status and last login are recorded from user sessions.</span>
-            <b>@Model.ActiveUsers online-status records</b>
+            <strong>Profile Activity</strong>
+            <span>Active status is a profile activity flag. Profiles are automatically marked inactive after 60 days without a login; this is not a live online-user count.</span>
+            <b>@Model.ActiveProfiles active profiles</b>
         </div>
         <div class="pharma-admin-tool-card">
             <strong>Subscription Watch</strong>
-            <span>Users with an Unlimited expiry in the next 30 days.</span>
-            <b>@Model.ExpiringSoonUsers need attention</b>
+            <span>Includes both 30-day free trials and paid Unlimited subscriptions with a finite end date.</span>
+            <b>@Model.ExpiringWithin30Days due within 30 days</b>
         </div>
     </section>
 
     <section class="pharma-admin-panel">
         <div class="pharma-admin-panel-heading">
             <div>
-                <span class="pharma-admin-eyebrow">User Management</span>
-                <h2>All Users</h2>
+                <span class="pharma-admin-eyebrow">Shop Profile Management</span>
+                <h2>All Shop Profiles</h2>
             </div>
-            <span>@Model.TotalUsers total</span>
+            <span>@Model.FilteredProfiles shown · @Model.TotalProfiles total profiles</span>
         </div>
 
         <form asp-controller="Admin" asp-action="Index" method="get" class="pharma-admin-filters">
             <label>
                 Search
-                <input type="search" name="search" value="@Model.Search" placeholder="Username, name, phone, shop or Profile ID" />
+                <input type="search" name="search" value="@Model.Search" placeholder="Username, name, phone, shop, Profile ID or User ID" />
             </label>
             <label>
-                Activity
+                Account Activity
                 <select name="status">
                     <option value="all" selected="@(Model.StatusFilter == "all")">All</option>
                     <option value="active" selected="@(Model.StatusFilter == "active")">Active</option>
@@ -83,11 +89,22 @@
                 </select>
             </label>
             <label>
-                Subscription
+                Plan Type
                 <select name="plan">
                     <option value="all" selected="@(Model.PlanFilter == "all")">All</option>
-                    <option value="unlimited" selected="@(Model.PlanFilter == "unlimited")">Unlimited Plan</option>
-                    <option value="free" selected="@(Model.PlanFilter == "free")">Free Plan</option>
+                    <option value="unlimited" selected="@(Model.PlanFilter == "unlimited")">Active Unlimited</option>
+                    <option value="free" selected="@(Model.PlanFilter == "free")">Free / Ended</option>
+                </select>
+            </label>
+            <label>
+                Subscription Stage
+                <select name="subscriptionStatus">
+                    <option value="all" selected="@(Model.SubscriptionStatusFilter == "all")">All stages</option>
+                    <option value="active-trial" selected="@(Model.SubscriptionStatusFilter == "active-trial")">Active free trial</option>
+                    <option value="unlimited" selected="@(Model.SubscriptionStatusFilter == "unlimited")">Active Unlimited</option>
+                    <option value="expiring-15" selected="@(Model.SubscriptionStatusFilter == "expiring-15")">Expiring in 15 days</option>
+                    <option value="expiring-30" selected="@(Model.SubscriptionStatusFilter == "expiring-30")">Expiring in 30 days</option>
+                    <option value="ended" selected="@(Model.SubscriptionStatusFilter == "ended")">Plan ended</option>
                 </select>
             </label>
             <button type="submit">Apply Filters</button>
@@ -102,11 +119,11 @@
                         <th>User ID</th>
                         <th>Name</th>
                         <th>Phone</th>
-                        <th>Login Date</th>
+                        <th>Last Login</th>
                         <th>Shop Name</th>
                         <th>Address</th>
-                        <th>Activity Status</th>
-                        <th>Subscription User</th>
+                        <th>Account Activity</th>
+                        <th>Plan Status</th>
                         <th>Plan Ends</th>
                         <th>Edit</th>
                     </tr>
@@ -123,8 +140,8 @@
                             <td>@(string.IsNullOrWhiteSpace(user.ShopName) ? "—" : user.ShopName)</td>
                             <td>@(string.IsNullOrWhiteSpace(user.Address) ? "—" : user.Address)</td>
                             <td><span class="pharma-admin-badge @(user.IsActive ? "success" : "muted")">@(user.IsActive ? "Active" : "Inactive")</span></td>
-                            <td><span class="pharma-admin-badge @(user.IsUnlimited ? "unlimited" : "muted")">@(user.IsUnlimited ? "Yes" : "No")</span></td>
-                            <td>@(user.SubscriptionEndsAt?.ToString("dd MMM yyyy") ?? (user.IsUnlimited ? "No expiry" : "—"))</td>
+                            <td><span class="pharma-admin-badge @user.PlanStatusClass">@user.PlanStatusLabel</span></td>
+                            <td>@(user.PlanEndsAt?.ToString("dd MMM yyyy") ?? "No expiry")</td>
                             <td><a class="pharma-admin-edit-link" href="@Url.Action("Edit", "Admin", new { id = user.ProfileId })">Edit</a></td>
                         </tr>
                     }
@@ -134,7 +151,7 @@
 
         @if (Model.Users.Count == 0)
         {
-            <div class="pharma-admin-empty">No users match the selected filters.</div>
+            <div class="pharma-admin-empty">No shop profiles match the selected filters.</div>
         }
 
         <div class="pharma-admin-pagination">
@@ -142,11 +159,11 @@
             <div>
                 @if (Model.CurrentPage > 1)
                 {
-                    <a href="@Url.Action("Index", "Admin", new { status = Model.StatusFilter, plan = Model.PlanFilter, search = Model.Search, page = Model.CurrentPage - 1 })">Previous</a>
+                    <a href="@Url.Action("Index", "Admin", new { status = Model.StatusFilter, plan = Model.PlanFilter, subscriptionStatus = Model.SubscriptionStatusFilter, search = Model.Search, page = Model.CurrentPage - 1 })">Previous</a>
                 }
                 @if (Model.CurrentPage < Model.TotalPages)
                 {
-                    <a href="@Url.Action("Index", "Admin", new { status = Model.StatusFilter, plan = Model.PlanFilter, search = Model.Search, page = Model.CurrentPage + 1 })">Next</a>
+                    <a href="@Url.Action("Index", "Admin", new { status = Model.StatusFilter, plan = Model.PlanFilter, subscriptionStatus = Model.SubscriptionStatusFilter, search = Model.Search, page = Model.CurrentPage + 1 })">Next</a>
                 }
             </div>
         </div>
@@ -155,32 +172,75 @@
     <section class="pharma-admin-two-column">
         <div class="pharma-admin-panel">
             <div class="pharma-admin-panel-heading">
-                <div><span class="pharma-admin-eyebrow">Recent Signups</span><h2>Newest Users</h2></div>
+                <div><span class="pharma-admin-eyebrow">Recent Shop Profiles</span><h2>Newest Profiles</h2></div>
             </div>
-            @foreach (var user in Model.RecentUsers)
+            @foreach (var profile in Model.RecentProfiles)
             {
-                <a class="pharma-admin-mini-row" href="@Url.Action("Edit", "Admin", new { id = user.ProfileId })">
-                    <span><strong>@user.ShopName</strong><small>@user.Username · Profile #@user.ProfileId</small></span>
-                    <b>@user.CreatedAt.ToString("dd MMM yyyy")</b>
+                <a class="pharma-admin-mini-row" href="@Url.Action("Edit", "Admin", new { id = profile.ProfileId })">
+                    <span><strong>@profile.ShopName</strong><small>@profile.Username · Profile #@profile.ProfileId</small></span>
+                    <b>@profile.CreatedAt.ToString("dd MMM yyyy")</b>
                 </a>
             }
         </div>
 
         <div class="pharma-admin-panel">
             <div class="pharma-admin-panel-heading">
-                <div><span class="pharma-admin-eyebrow">Subscription Watch</span><h2>Expiring Soon</h2></div>
+                <div><span class="pharma-admin-eyebrow">Subscription Watch</span><h2>Expiring Within 30 Days (@Model.ExpiringWithin30Days)</h2></div>
+                <a class="pharma-admin-mini-action" href="@Url.Action("Index", "Admin", new { subscriptionStatus = "expiring-30" })">View all</a>
             </div>
-            @if (Model.ExpiringSubscriptions.Count == 0)
+            @if (Model.ExpiringWithin30Profiles.Count == 0)
             {
-                <div class="pharma-admin-empty compact">No Unlimited subscriptions expire within 30 days.</div>
+                <div class="pharma-admin-empty compact">No active free trials or finite Unlimited plans are due to expire within 30 days.</div>
             }
             else
             {
-                @foreach (var user in Model.ExpiringSubscriptions)
+                @foreach (var profile in Model.ExpiringWithin30Profiles)
                 {
-                    <a class="pharma-admin-mini-row" href="@Url.Action("Edit", "Admin", new { id = user.ProfileId })">
-                        <span><strong>@user.ShopName</strong><small>@user.Username · Profile #@user.ProfileId</small></span>
-                        <b>@user.SubscriptionEndsAt.ToString("dd MMM yyyy")</b>
+                    <a class="pharma-admin-mini-row" href="@Url.Action("Edit", "Admin", new { id = profile.ProfileId })">
+                        <span><strong>@profile.ShopName</strong><small>@profile.Username · Profile #@profile.ProfileId · @profile.PlanLabel</small></span>
+                        <b>@profile.PlanEndsAt.ToString("dd MMM yyyy") · @profile.TimingLabel</b>
+                    </a>
+                }
+            }
+        </div>
+
+        <div class="pharma-admin-panel">
+            <div class="pharma-admin-panel-heading">
+                <div><span class="pharma-admin-eyebrow">Priority Follow-up</span><h2>Expiring Within 15 Days (@Model.ExpiringWithin15Days)</h2></div>
+                <a class="pharma-admin-mini-action" href="@Url.Action("Index", "Admin", new { subscriptionStatus = "expiring-15" })">View all</a>
+            </div>
+            @if (Model.ExpiringWithin15Profiles.Count == 0)
+            {
+                <div class="pharma-admin-empty compact">No active plans are due to expire within 15 days.</div>
+            }
+            else
+            {
+                @foreach (var profile in Model.ExpiringWithin15Profiles)
+                {
+                    <a class="pharma-admin-mini-row" href="@Url.Action("Edit", "Admin", new { id = profile.ProfileId })">
+                        <span><strong>@profile.ShopName</strong><small>@profile.Username · Profile #@profile.ProfileId · @profile.PlanLabel</small></span>
+                        <b>@profile.PlanEndsAt.ToString("dd MMM yyyy") · @profile.TimingLabel</b>
+                    </a>
+                }
+            }
+        </div>
+
+        <div class="pharma-admin-panel">
+            <div class="pharma-admin-panel-heading">
+                <div><span class="pharma-admin-eyebrow">Reactivation Opportunities</span><h2>Plan Ended (@Model.PlanEndedProfiles)</h2></div>
+                <a class="pharma-admin-mini-action" href="@Url.Action("Index", "Admin", new { subscriptionStatus = "ended" })">View all</a>
+            </div>
+            @if (Model.EndedProfiles.Count == 0)
+            {
+                <div class="pharma-admin-empty compact">No free trials or Unlimited subscriptions have ended.</div>
+            }
+            else
+            {
+                @foreach (var profile in Model.EndedProfiles)
+                {
+                    <a class="pharma-admin-mini-row" href="@Url.Action("Edit", "Admin", new { id = profile.ProfileId })">
+                        <span><strong>@profile.ShopName</strong><small>@profile.Username · Profile #@profile.ProfileId · @profile.PlanLabel</small></span>
+                        <b>@profile.TimingLabel</b>
                     </a>
                 }
             }
