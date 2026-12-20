@@ -17,8 +17,6 @@ public sealed class SubscriptionAccessFilter : IAsyncActionFilter
         ("Customers", "Create"),
         ("Customers", "CreateReminder"),
         ("Customers", "Payment"),
-        ("Profile", "Settings"),
-        ("Profile", "Account"),
         ("Profile", "Feedback"),
         ("Business", "Setup"),
         ("Branches", "Add"),
