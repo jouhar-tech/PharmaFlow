@@ -690,6 +690,10 @@ public sealed class BillingController : Controller
             grossTotal = decimal.Round(grossTotal, 2, MidpointRounding.AwayFromZero);
             var gstTotal = decimal.Round(cgstTotal + sgstTotal + igstTotal, 2, MidpointRounding.AwayFromZero);
 
+            var isSubscriptionRestricted =
+                HttpContext.Items.TryGetValue("SubscriptionAccessRestricted", out var accessRestricted) &&
+                accessRestricted is true;
+
             Customer? customer = null;
             if (customerName is not null || phoneNumber is not null)
             {
@@ -712,7 +716,9 @@ public sealed class BillingController : Controller
                             cancellationToken);
                 }
 
-                if (customer is null)
+                // Expired plans may attach a bill to an existing customer, but must
+                // never create or modify customer master records as a side effect.
+                if (customer is null && !isSubscriptionRestricted)
                 {
                     customer = new Customer
                     {
@@ -724,12 +730,22 @@ public sealed class BillingController : Controller
                     };
                     _dbContext.Customers.Add(customer);
                 }
-                else
+                else if (customer is not null && !isSubscriptionRestricted)
                 {
                     customer.FullName = customerName ?? customer.FullName;
                     customer.PhoneNumber = phoneNumber ?? customer.PhoneNumber;
                     customer.UpdatedAt = DateTime.UtcNow;
                 }
+            }
+
+            if (isSubscriptionRestricted &&
+                string.Equals(paymentMethod, "Udhaar", StringComparison.OrdinalIgnoreCase) &&
+                customer is null)
+            {
+                await transaction.RollbackAsync(CancellationToken.None);
+                TempData["BillingError"] =
+                    "Credit (Udhaar) bills require an existing customer. Customer records cannot be added while your plan is expired. Choose Cash or UPI, or upgrade your plan.";
+                return RedirectToAction(nameof(Create));
             }
 
             if (customer is not null && customer.CustomerId == 0)
