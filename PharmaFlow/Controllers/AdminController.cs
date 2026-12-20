@@ -229,15 +229,21 @@ public sealed class AdminController : Controller
         {
             var term = normalizedSearch.ToLowerInvariant();
 
-            baseQuery = baseQuery.Where(p =>
+            var textMatches = baseQuery.Where(p =>
                 p.Username.ToLower().Contains(term) ||
                 (p.Email != null && p.Email.ToLower().Contains(term)) ||
                 (p.FullName != null && p.FullName.ToLower().Contains(term)) ||
                 (p.PhoneNumber != null && p.PhoneNumber.ToLower().Contains(term)) ||
                 (p.BusinessName != null && p.BusinessName.ToLower().Contains(term)) ||
                 (p.Address != null && p.Address.ToLower().Contains(term)) ||
-                p.Id.ToString().Contains(term) ||
-                p.UserId.ToString().Contains(term));
+                p.Id.ToString().Contains(term));
+
+            // Parse a Supabase User ID as a Guid and compare it directly rather than
+            // relying on provider-specific Guid.ToString() SQL translation.
+            if (Guid.TryParse(normalizedSearch, out var searchedUserId))
+                textMatches = textMatches.Union(allProfiles.Where(p => p.UserId == searchedUserId));
+
+            baseQuery = textMatches;
         }
 
         var filteredProfiles = await baseQuery.CountAsync(cancellationToken);
