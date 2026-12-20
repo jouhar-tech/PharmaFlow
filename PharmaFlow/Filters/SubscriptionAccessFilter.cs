@@ -16,6 +16,11 @@ public sealed class SubscriptionAccessFilter : IAsyncActionFilter
         ("InvoiceCapture", "BatchReview"),
         ("Customers", "Create"),
         ("Customers", "CreateReminder"),
+        ("Customers", "Payment"),
+        ("Profile", "Settings"),
+        ("Profile", "Account"),
+        ("Profile", "Feedback"),
+        ("Business", "Setup"),
         ("Branches", "Add"),
         ("Staff", "Add")
     ];
@@ -106,13 +111,19 @@ public sealed class SubscriptionAccessFilter : IAsyncActionFilter
             var noticeAlreadyShown = httpContext.Session.GetString("SubscriptionAccessNoticeShown") == "true";
             controller.ViewData["SubscriptionAccessShowPopup"] = !isUpgradePage && !noticeAlreadyShown;
 
-            if (!isUpgradePage && !noticeAlreadyShown)
-                httpContext.Session.SetString("SubscriptionAccessNoticeShown", "true");
         }
 
         if (IsAllowedReadOnlyGet(route, httpContext.Request.Method) ||
             IsAllowedWrite(route, httpContext.Request.Method))
         {
+            if (HttpMethods.IsGet(httpContext.Request.Method) &&
+                context.Controller is Controller &&
+                route != ("Profile", "UnlimitedPlan") &&
+                httpContext.Session.GetString("SubscriptionAccessNoticeShown") != "true")
+            {
+                httpContext.Session.SetString("SubscriptionAccessNoticeShown", "true");
+            }
+
             await next();
             return;
         }
