@@ -27,6 +27,7 @@ public sealed class AdminDashboardViewModel
     public int ActiveProfiles { get; init; }
     public int InactiveProfiles { get; init; }
     public int UnlimitedShops { get; init; }
+    public int FreePlanProfiles { get; init; }
     public int ActiveFreeTrials { get; init; }
     public int PlanEndedProfiles { get; init; }
     public int ExpiringWithin30Days { get; init; }
