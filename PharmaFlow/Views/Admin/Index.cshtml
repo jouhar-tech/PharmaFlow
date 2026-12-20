@@ -34,8 +34,9 @@
         <a class="pharma-admin-stat is-unlimited" href="@Url.Action("Index", "Admin", new { subscriptionStatus = "unlimited" })">
             <span>Unlimited Shops</span><strong>@Model.UnlimitedShops</strong>
         </a>
-        <a class="pharma-admin-stat is-free" href="@Url.Action("Index", "Admin", new { subscriptionStatus = "active-trial" })">
-            <span>Active Free Trials</span><strong>@Model.ActiveFreeTrials</strong>
+        <a class="pharma-admin-stat is-free" href="@Url.Action("Index", "Admin", new { plan = "free" })">
+            <span>Free Plan Shops</span><strong>@Model.FreePlanProfiles</strong>
+            <small>Includes active and ended trials</small>
         </a>
         <a class="pharma-admin-stat is-ended" href="@Url.Action("Index", "Admin", new { subscriptionStatus = "ended" })">
             <span>Plan Ended</span><strong>@Model.PlanEndedProfiles</strong>
@@ -93,7 +94,7 @@
                 <select name="plan">
                     <option value="all" selected="@(Model.PlanFilter == "all")">All</option>
                     <option value="unlimited" selected="@(Model.PlanFilter == "unlimited")">Active Unlimited</option>
-                    <option value="free" selected="@(Model.PlanFilter == "free")">Free / Ended</option>
+                    <option value="free" selected="@(Model.PlanFilter == "free")">Free Plan</option>
                 </select>
             </label>
             <label>
