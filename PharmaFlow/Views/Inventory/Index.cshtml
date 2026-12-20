@@ -2,6 +2,7 @@
 
 @{
     ViewData["Title"] = "Stocks";
+    var isSubscriptionRestricted = ViewData["SubscriptionAccessRestricted"] is true;
 }
 
 <div class="inventory-page-modern">
@@ -19,13 +20,27 @@
             <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M19 12H5"></path><path d="m11 18-6-6"></path></svg>
         </a>
         <h1 data-i18n="stocks">Stocks</h1>
-        <button type="button"
-                class="inventory-add-item inventory-add-item-trigger"
-                id="inventoryAddItemButton"
-                aria-haspopup="dialog"
-                aria-controls="inventoryAddItemModal">
-            <svg class="pharma-feature-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m4 7 8-4 8 4-8 4-8-4Z"/><path d="M4 7v10l8 4 8-4V7"/><path d="M12 12v6M9 15h6"/></svg><span data-i18n="addItemButton">Add Item</span>
-        </button>
+        @if (isSubscriptionRestricted)
+        {
+            <a class="inventory-add-item"
+               id="inventoryAddItemButton"
+               asp-controller="Profile"
+               asp-action="UnlimitedPlan"
+               title="Upgrade your plan to add stock"
+               aria-label="Upgrade your plan to add stock">
+                <svg class="pharma-feature-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m4 7 8-4 8 4-8 4-8-4Z"/><path d="M4 7v10l8 4 8-4V7"/><path d="M12 12v6M9 15h6"/></svg><span data-i18n="addItemButton">Add Item</span>
+            </a>
+        }
+        else
+        {
+            <button type="button"
+                    class="inventory-add-item inventory-add-item-trigger"
+                    id="inventoryAddItemButton"
+                    aria-haspopup="dialog"
+                    aria-controls="inventoryAddItemModal">
+                <svg class="pharma-feature-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m4 7 8-4 8 4-8 4-8-4Z"/><path d="M4 7v10l8 4 8-4V7"/><path d="M12 12v6M9 15h6"/></svg><span data-i18n="addItemButton">Add Item</span>
+            </button>
+        }
     </header>
 
     <section class="inventory-total-value-card" aria-label="Total inventory value">
@@ -181,9 +196,11 @@
     </main>
 </div>
 
-@await Html.PartialAsync("_InventoryAddItemOptions")
-
-@await Html.PartialAsync("_InvoiceCapture")
+@if (!isSubscriptionRestricted)
+{
+    @await Html.PartialAsync("_InventoryAddItemOptions")
+    @await Html.PartialAsync("_InvoiceCapture")
+}
 
 @section Scripts {
 <script>

@@ -2,6 +2,7 @@
 
 @{
     ViewData["Title"] = "Dashboard";
+    var isSubscriptionRestricted = ViewData["SubscriptionAccessRestricted"] is true;
     var businessName = Context.Session.GetString("BusinessName") ?? "PharmaHex";
     var indiaTimeZone = TimeZoneInfo.FindSystemTimeZoneById(
         OperatingSystem.IsWindows() ? "India Standard Time" : "Asia/Kolkata");
@@ -21,7 +22,10 @@
         : "U";
 }
 
-@await Html.PartialAsync("_InvoiceCapture")
+@if (!isSubscriptionRestricted)
+{
+    @await Html.PartialAsync("_InvoiceCapture")
+}
 
 <div class="home-mobile-dashboard">
     <header class="home-mobile-hero @(string.IsNullOrWhiteSpace(Model.DashboardBackgroundUrl) ? string.Empty : "has-dashboard-background")">
@@ -256,12 +260,24 @@
         <section class="home-mobile-quick-actions" aria-labelledby="homeQuickActionsHeading">
             <h2 id="homeQuickActionsHeading" data-i18n="quickActions">Quick Actions</h2>
             <div class="home-mobile-quick-actions-grid">
-                <button type="button" class="home-mobile-quick-action inventory-add-item-trigger" aria-haspopup="dialog" aria-controls="inventoryAddItemModal">
-                    <span class="home-mobile-action-icon">
-                        <svg viewBox="0 0 64 64"><rect x="12" y="11" width="33" height="39" rx="4"/><rect x="20" y="19" width="33" height="39" rx="4"/><path d="M28 28h16M28 35h13M37 48v-9M33 43l4-4 4 4"/></svg>
-                    </span>
-                    <strong data-i18n="addStock">Add Stock</strong>
-                </button>
+                @if (isSubscriptionRestricted)
+                {
+                    <a class="home-mobile-quick-action" asp-controller="Profile" asp-action="UnlimitedPlan" aria-label="Upgrade your plan to add stock">
+                        <span class="home-mobile-action-icon">
+                            <svg viewBox="0 0 64 64"><rect x="12" y="11" width="33" height="39" rx="4"/><rect x="20" y="19" width="33" height="39" rx="4"/><path d="M28 28h16M28 35h13M37 48v-9M33 43l4-4 4 4"/></svg>
+                        </span>
+                        <strong data-i18n="addStock">Add Stock</strong>
+                    </a>
+                }
+                else
+                {
+                    <button type="button" class="home-mobile-quick-action inventory-add-item-trigger" aria-haspopup="dialog" aria-controls="inventoryAddItemModal">
+                        <span class="home-mobile-action-icon">
+                            <svg viewBox="0 0 64 64"><rect x="12" y="11" width="33" height="39" rx="4"/><rect x="20" y="19" width="33" height="39" rx="4"/><path d="M28 28h16M28 35h13M37 48v-9M33 43l4-4 4 4"/></svg>
+                        </span>
+                        <strong data-i18n="addStock">Add Stock</strong>
+                    </button>
+                }
 
                 <a class="home-mobile-quick-action" asp-controller="Billing" asp-action="Create">
                     <span class="home-mobile-action-icon">
@@ -464,14 +480,28 @@
             </div>
 
             <div class="home-desktop-action-grid">
-                <button type="button" class="home-desktop-action home-desktop-action-stock inventory-add-item-trigger" aria-haspopup="dialog" aria-controls="inventoryAddItemModal">
-                    <span class="home-desktop-action-icon" aria-hidden="true">＋</span>
-                    <span>
-                        <strong data-i18n="addStock">Add Stock</strong>
-                        <small>Choose how to add products or import an invoice</small>
-                    </span>
-                    <span class="home-desktop-action-arrow" aria-hidden="true">›</span>
-                </button>
+                @if (isSubscriptionRestricted)
+                {
+                    <a class="home-desktop-action home-desktop-action-stock" asp-controller="Profile" asp-action="UnlimitedPlan" aria-label="Upgrade your plan to add stock">
+                        <span class="home-desktop-action-icon" aria-hidden="true">＋</span>
+                        <span>
+                            <strong data-i18n="addStock">Add Stock</strong>
+                            <small>Upgrade your plan to add stock or import invoices</small>
+                        </span>
+                        <span class="home-desktop-action-arrow" aria-hidden="true">›</span>
+                    </a>
+                }
+                else
+                {
+                    <button type="button" class="home-desktop-action home-desktop-action-stock inventory-add-item-trigger" aria-haspopup="dialog" aria-controls="inventoryAddItemModal">
+                        <span class="home-desktop-action-icon" aria-hidden="true">＋</span>
+                        <span>
+                            <strong data-i18n="addStock">Add Stock</strong>
+                            <small>Choose how to add products or import an invoice</small>
+                        </span>
+                        <span class="home-desktop-action-arrow" aria-hidden="true">›</span>
+                    </button>
+                }
 
                 <a class="home-desktop-action home-desktop-action-bill" asp-controller="Billing" asp-action="Create">
                     <span class="home-desktop-action-icon" aria-hidden="true">₹</span>
@@ -502,10 +532,16 @@
 </div>
 
 
-@await Html.PartialAsync("_InventoryAddItemOptions")
+@if (!isSubscriptionRestricted)
+{
+    @await Html.PartialAsync("_InventoryAddItemOptions")
+}
 
 @section Scripts {
-    <script src="~/js/invoice-capture.js" asp-append-version="true"></script>
+    @if (!isSubscriptionRestricted)
+    {
+        <script src="~/js/invoice-capture.js" asp-append-version="true"></script>
+    }
     <script>
         (() => {
             const input = document.getElementById("dashboardBackgroundFile");
