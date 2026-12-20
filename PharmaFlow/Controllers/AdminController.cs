@@ -38,14 +38,6 @@ public sealed class AdminController : Controller
     [ValidateAntiForgeryToken]
     public IActionResult Login(AdminLoginViewModel model)
     {
-        PopulateEditPlanStatus(
-            model,
-            model.SubscriptionPlan,
-            model.SubscriptionEndsAt,
-            profile.CreatedAt,
-            DateTime.UtcNow,
-            GetIndiaTimeZone());
-
         if (!ModelState.IsValid)
             return View(model);
 
@@ -589,6 +581,14 @@ public sealed class AdminController : Controller
             model.SubscriptionStartsAt = null;
             model.SubscriptionEndsAt = null;
         }
+
+        PopulateEditPlanStatus(
+            model,
+            model.SubscriptionPlan,
+            model.SubscriptionEndsAt,
+            profile.CreatedAt,
+            DateTime.UtcNow,
+            GetIndiaTimeZone());
 
         if (!ModelState.IsValid)
             return View(model);
