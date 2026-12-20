@@ -105,23 +105,16 @@ public sealed class SubscriptionAccessFilter : IAsyncActionFilter
             controller.ViewData["SubscriptionAccessMessage"] = message;
             controller.ViewData["SubscriptionAccessPlanType"] = planType;
 
-            var isUpgradePage = route == ("Profile", "UnlimitedPlan");
-            var noticeAlreadyShown = httpContext.Session.GetString("SubscriptionAccessNoticeShown") == "true";
-            controller.ViewData["SubscriptionAccessShowPopup"] = !isUpgradePage && !noticeAlreadyShown;
-
+            // Show the expiry prompt whenever an expired user opens/reopens
+            // the main dashboard. Dismissing it only closes the current page's
+            // dialog; it must not suppress the next app launch/dashboard visit.
+            controller.ViewData["SubscriptionAccessShowPopup"] =
+                route == ("Home", "Index") && HttpMethods.IsGet(httpContext.Request.Method);
         }
 
         if (IsAllowedReadOnlyGet(route, httpContext.Request.Method) ||
             IsAllowedWrite(route, httpContext.Request.Method))
         {
-            if (HttpMethods.IsGet(httpContext.Request.Method) &&
-                context.Controller is Controller &&
-                route != ("Profile", "UnlimitedPlan") &&
-                httpContext.Session.GetString("SubscriptionAccessNoticeShown") != "true")
-            {
-                httpContext.Session.SetString("SubscriptionAccessNoticeShown", "true");
-            }
-
             await next();
             return;
         }
