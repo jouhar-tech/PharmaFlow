@@ -6,10 +6,15 @@ using System.Diagnostics;
 using System.IO.Compression;
 using PharmaFlow.Data;
 using PharmaFlow.Services;
+using PharmaFlow.Filters;
 
 var builder = WebApplication.CreateBuilder(args);
 
-builder.Services.AddControllersWithViews();
+builder.Services.AddScoped<SubscriptionAccessFilter>();
+builder.Services.AddControllersWithViews(options =>
+{
+    options.Filters.AddService<SubscriptionAccessFilter>();
+});
 builder.Services.AddMemoryCache();
 
 var defaultConnectionString = builder.Configuration.GetConnectionString("DefaultConnection");
