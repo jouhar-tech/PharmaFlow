@@ -327,6 +327,7 @@ public sealed class InventoryController : Controller
                     .Include(batch => batch.Product)
                     .Where(batch =>
                         batch.Product.ProfileId == profileId &&
+                        batch.BatchNumber != null &&
                         batch.BatchNumber.Trim().ToUpper() == normalizedBatch)
                     .OrderBy(batch => batch.BatchId)
                     .ToListAsync(cancellationToken);
@@ -929,6 +930,7 @@ public sealed class InventoryController : Controller
             .AnyAsync(
                 b => b.ProductId == productId &&
                      b.BatchId != batchId &&
+                     b.BatchNumber != null &&
                      b.BatchNumber.ToLower() == normalizedBatch.ToLower(),
                 cancellationToken);
 
@@ -1175,9 +1177,11 @@ public sealed class InventoryController : Controller
         var mappingStopwatch = Stopwatch.StartNew();
         var items = rows.Select(row =>
         {
-            var daysLeft = row.ExpiryDate.DayNumber - today.DayNumber;
+            var daysLeft = row.ExpiryDate.HasValue
+                ? row.ExpiryDate.Value.DayNumber - today.DayNumber
+                : (int?)null;
             var isLowStock = row.Quantity < 3;
-            var isExpiring = daysLeft >= 0 && daysLeft <= 90;
+            var isExpiring = daysLeft is >= 0 and <= 90;
 
             var savedReorderItem = savedReorderItems.FirstOrDefault(saved =>
                 saved.ProductId == row.ProductId ||
