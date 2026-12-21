@@ -124,10 +124,40 @@ public sealed class GeminiInvoiceVisionService : IInvoiceVisionService
                                 type = "number",
                                 description = "Billed quantity only, not free quantity. Use 0 when unreadable."
                             },
-                            purchaseUnitPrice = new
+                            baseUnitRate = new
                             {
                                 type = "number",
-                                description = "Net purchase rate per billed unit. Prefer explicit net/trade/purchase rate. If only net line amount and billed quantity are visible, divide that amount by billed quantity. Never use MRP or whole invoice total. Use 0 when unavailable."
+                                description = "Pre-tax unit rate from the invoice RATE or trade-price column. This is the per-billed-unit rate before GST. Use 0 if unavailable."
+                            },
+                            netLineAmount = new
+                            {
+                                type = "number",
+                                description = "Final NETAMT / Net Amount for the entire billed product row after applicable discounts and GST. This is a row total, not a unit rate, taxable value, or invoice total. Use 0 if no explicit final line net amount is printed."
+                            },
+                            cgstPercent = new
+                            {
+                                type = "number",
+                                description = "CGST percentage for this product row, e.g. 2.5 for 2.5%. Use 0 if not shown or not reliably mapped to this row."
+                            },
+                            sgstPercent = new
+                            {
+                                type = "number",
+                                description = "SGST percentage for this product row, e.g. 2.5 for 2.5%. Use 0 if not shown or not reliably mapped to this row."
+                            },
+                            igstPercent = new
+                            {
+                                type = "number",
+                                description = "IGST percentage for this product row, e.g. 5 for 5%. Use 0 if not shown or not applicable."
+                            },
+                            gstPercent = new
+                            {
+                                type = "number",
+                                description = "Combined GST percentage only when the invoice explicitly shows one total GST rate and does not show separate CGST/SGST/IGST percentages. Use 0 otherwise."
+                            },
+                            explicitNetPurchaseUnitPrice = new
+                            {
+                                type = "number",
+                                description = "Per-unit purchase price only when the invoice explicitly labels a column as net purchase rate / tax-inclusive PTR / PTS / landed rate. Do not copy a normal pre-tax RATE column here. Use 0 if unavailable."
                             },
                             mrp = new
                             {
@@ -140,7 +170,7 @@ public sealed class GeminiInvoiceVisionService : IInvoiceVisionService
                                 description = "Your confidence for this row from 0 to 100."
                             }
                         },
-                        required = new[] { "productName", "batchNumber", "expiryDate", "quantity", "purchaseUnitPrice", "mrp", "confidence" }
+                        required = new[] { "productName", "batchNumber", "expiryDate", "quantity", "baseUnitRate", "netLineAmount", "cgstPercent", "sgstPercent", "igstPercent", "gstPercent", "explicitNetPurchaseUnitPrice", "mrp", "confidence" }
                     }
                 }
             },
@@ -152,26 +182,32 @@ Read this pharmacy purchase invoice visually and extract the invoice header meta
 
 Return the distributor/company name, supplier invoice number, invoice date, final invoice grand total, and one item for every genuine stock/product row in the invoice.
 
-The stock table typically contains columns similar to:
-Sl No, HSN/SAC, Rack No, Item Description, Quantity/Billed, Free, Pack, Batch, Exp Date, MRP, Trade Price, Discount, Taxable Value, GST.
+The stock table may contain columns similar to:
+Sl No, HSN/SAC, Rack No, Item Description, Quantity/Billed, Free, Pack, Batch, Exp Date, MRP, RATE, VALUE, NETAMT / Net Amount, CGST %, SGST %, IGST %, GST %.
 
 For EVERY row, extract:
 1. Product Name
 2. Batch Number
 3. Expiry Date
 4. Billed Quantity
-5. Purchase Unit Price
-6. MRP
-7. Confidence
+5. Base Unit Rate before tax
+6. Final NETAMT for the complete billed row, when printed
+7. CGST, SGST, IGST or combined GST percentages
+8. Explicit tax-inclusive net purchase unit price only when separately labelled
+9. MRP
+10. Confidence
 
-Rules:
-- Use the visual table structure, not only OCR text.
-- Product Name must contain the item description only. Do not include HSN/SAC, rack number, prices, discount, tax, totals, or footer notices.
-- Preserve the product wording visible on the invoice. Do not invent missing medicine names or silently substitute a different medicine.
-- Quantity means the Billed Quantity column, NOT Free quantity.
-- Purchase Unit Price means the net purchase rate per billed unit paid by the pharmacy. Prefer an explicit net/trade/purchase rate (for example Rate, Trade Price, PTR, PTS or Net Rate) when clearly shown.
-- If the invoice shows only a net line amount and billed quantity, divide the net line amount by billed quantity to obtain purchase unit price.
-- Do not use MRP as Purchase Unit Price. Do not use the whole invoice total or a tax total as a unit price. Use 0 when a reliable purchase unit price is not visible.
+Purchase-price rules are critical:
+- Do NOT copy the normal RATE column directly as the final purchase unit price. It is commonly the pre-tax rate.
+- If a row has a NETAMT / Net Amount column, extract that exact row amount into netLineAmount. The final purchase unit price is netLineAmount divided by billed quantity. This takes priority over RATE, VALUE, taxable value and any model-estimated unit rate.
+- Example: billed Qty 5, RATE 33.25, VALUE 166.25, NETAMT 174.57, CGST 2.5%, SGST 2.5%. Extract baseUnitRate=33.25, netLineAmount=174.57, cgstPercent=2.5, sgstPercent=2.5. The final unit purchase cost is 174.57 / 5 = 34.914, rounded to ₹34.91. Do NOT return ₹33.25.
+- If there is no explicit NETAMT / final net line amount, extract the pre-tax per-unit RATE into baseUnitRate and the applicable tax percentages. The app will add the total applicable tax percentage to the base rate: RATE × (1 + total tax percentage / 100).
+- For intra-state GST, total tax percentage is CGST + SGST. For inter-state GST, use IGST. If only one combined GST percentage is printed, use gstPercent and leave component percentages at 0.
+- Do not add gstPercent again when CGST/SGST/IGST percentages have already been supplied. Do not add GST twice.
+- If a clearly labelled tax-inclusive net purchase price (PTR/PTS/net landed rate) is explicitly printed, put it in explicitNetPurchaseUnitPrice; do not put a normal pre-tax RATE there.
+- netLineAmount means the final amount for that single product row after discounts and tax. Do NOT substitute VALUE, taxable value, sub-total, GST amount or the invoice grand total.
+- Never use MRP as the purchase rate. Never divide a whole-invoice total by a row quantity.
+- If neither a reliable NETAMT, tax-inclusive unit price, nor both a base rate and its applicable tax percentage can be identified, return 0 for the missing price data so the pharmacist can correct it manually.
 - Batch must come from the Batch column. Do not use HSN, rack, price, invoice number or GST number as the batch.
 - Expiry may be MM/YY, MM-YY, MM/YYYY, DD/MM/YYYY or similar. Convert it to YYYY-MM-DD. For a month-only expiry such as 05-29, use the last day of that month (2029-05-31).
 - If any required field cannot be read confidently, return an empty string for text fields or 0 for quantity and lower the row confidence. Do not guess.
@@ -179,7 +215,7 @@ Rules:
 - Do not confuse distributor name with customer/pharmacy name.
 - The invoice number must be the supplier's printed invoice/bill number, not an order number or GSTIN.
 - The totalAmount must be the final invoice grand total/payable amount, not a line MRP total or tax subtotal.
-- For each stock row, extract the MRP and purchase unit price columns when present. Prefer the actual net purchase rate; do not substitute MRP for it.
+- For each stock row, extract MRP, base RATE, final NETAMT, and the applicable tax percentage columns separately. NETAMT divided by billed quantity is the final purchase unit price whenever NETAMT exists.
 - Ignore customer details, notices, and unrelated footer text. The distributor name, invoice number, invoice date, and grand total are required invoice-level metadata.
 - Do not merge two different product rows.
 - Return JSON that exactly matches the supplied schema.
@@ -474,8 +510,53 @@ Rules:
         var expiryText = Clean(item.ExpiryDate, 20);
         var confidence = Math.Clamp(item.Confidence, 0m, 100m);
         var quantity = item.Quantity > 0m ? Math.Min(item.Quantity, 1_000_000m) : 0m;
-        var purchaseUnitPrice = item.PurchaseUnitPrice > 0m
-            ? Math.Min(item.PurchaseUnitPrice, 999_999_999m)
+        var baseUnitRate = item.BaseUnitRate > 0m
+            ? Math.Min(item.BaseUnitRate, 999_999_999m)
+            : 0m;
+        var netLineAmount = item.NetLineAmount > 0m
+            ? Math.Min(item.NetLineAmount, 999_999_999_999m)
+            : 0m;
+        var cgstPercent = NormalizeTaxPercent(item.CgstPercent);
+        var sgstPercent = NormalizeTaxPercent(item.SgstPercent);
+        var igstPercent = NormalizeTaxPercent(item.IgstPercent);
+        var gstPercent = NormalizeTaxPercent(item.GstPercent);
+        var explicitNetPurchaseUnitPrice = item.ExplicitNetPurchaseUnitPrice > 0m
+            ? Math.Min(item.ExplicitNetPurchaseUnitPrice, 999_999_999m)
+            : 0m;
+
+        var componentTaxPercent = cgstPercent + sgstPercent + igstPercent;
+        var totalTaxPercent = componentTaxPercent > 0m
+            ? componentTaxPercent
+            : gstPercent;
+
+        decimal purchaseUnitPrice;
+        string purchasePriceBasis;
+
+        if (quantity > 0m && netLineAmount > 0m)
+        {
+            purchaseUnitPrice = netLineAmount / quantity;
+            purchasePriceBasis = "NETAMT ÷ billed quantity";
+        }
+        else if (explicitNetPurchaseUnitPrice > 0m)
+        {
+            purchaseUnitPrice = explicitNetPurchaseUnitPrice;
+            purchasePriceBasis = "Explicit tax-inclusive net unit rate";
+        }
+        else if (baseUnitRate > 0m && totalTaxPercent > 0m)
+        {
+            purchaseUnitPrice = baseUnitRate * (1m + totalTaxPercent / 100m);
+            purchasePriceBasis = $"Base rate + {totalTaxPercent:0.##}% GST";
+        }
+        else
+        {
+            // Do not silently treat a pre-tax RATE as the final cost when its tax
+            // amount/rate is unknown. The review page requires manual correction.
+            purchaseUnitPrice = 0m;
+            purchasePriceBasis = "Manual verification required: final net amount or GST rate not detected";
+        }
+
+        purchaseUnitPrice = purchaseUnitPrice > 0m
+            ? decimal.Round(Math.Min(purchaseUnitPrice, 999_999_999m), 2, MidpointRounding.AwayFromZero)
             : 0m;
         var mrp = item.Mrp > 0m ? Math.Min(item.Mrp, 999_999_999m) : 0m;
 
@@ -485,10 +566,20 @@ Rules:
             batch,
             expiryText,
             quantity,
+            baseUnitRate,
+            netLineAmount,
+            cgstPercent,
+            sgstPercent,
+            igstPercent,
+            gstPercent,
             purchaseUnitPrice,
+            purchasePriceBasis,
             mrp,
             confidence);
     }
+
+    private static decimal NormalizeTaxPercent(decimal value) =>
+        value is > 0m and <= 100m ? value : 0m;
 
     private static string Clean(string? value, int maxLength)
     {
@@ -611,8 +702,26 @@ Rules:
         [JsonPropertyName("quantity")]
         public decimal Quantity { get; set; }
 
-        [JsonPropertyName("purchaseUnitPrice")]
-        public decimal PurchaseUnitPrice { get; set; }
+        [JsonPropertyName("baseUnitRate")]
+        public decimal BaseUnitRate { get; set; }
+
+        [JsonPropertyName("netLineAmount")]
+        public decimal NetLineAmount { get; set; }
+
+        [JsonPropertyName("cgstPercent")]
+        public decimal CgstPercent { get; set; }
+
+        [JsonPropertyName("sgstPercent")]
+        public decimal SgstPercent { get; set; }
+
+        [JsonPropertyName("igstPercent")]
+        public decimal IgstPercent { get; set; }
+
+        [JsonPropertyName("gstPercent")]
+        public decimal GstPercent { get; set; }
+
+        [JsonPropertyName("explicitNetPurchaseUnitPrice")]
+        public decimal ExplicitNetPurchaseUnitPrice { get; set; }
 
         [JsonPropertyName("mrp")]
         public decimal Mrp { get; set; }
@@ -635,6 +744,13 @@ public sealed record InvoiceVisionItem(
     string BatchNumber,
     string ExpiryDateText,
     decimal Quantity,
+    decimal BaseUnitRate,
+    decimal NetLineAmount,
+    decimal CgstPercent,
+    decimal SgstPercent,
+    decimal IgstPercent,
+    decimal GstPercent,
     decimal PurchaseUnitPrice,
+    string PurchasePriceBasis,
     decimal Mrp,
     decimal Confidence);
