@@ -114,10 +114,15 @@ public sealed class GeminiInvoiceVisionService : IInvoiceVisionService
                                 type = "string",
                                 description = "Batch or lot number from the batch column. Empty string if unreadable."
                             },
+                            manufacturingDate = new
+                            {
+                                type = "string",
+                                description = "Manufacturing / Mfg Date printed for this product row as YYYY-MM-DD. For month/year only, use the first day of the stated month. Empty string if not printed or unreadable."
+                            },
                             expiryDate = new
                             {
                                 type = "string",
-                                description = "Expiry date as YYYY-MM-DD. For MM/YY or MM-YY invoices, use the last calendar day of that month. Empty string if unreadable."
+                                description = "Expiry / Use Before date as YYYY-MM-DD. For expiry month/year use the last day of that month; for Use Before month/year use the last day of the preceding month. Empty string if not printed or unreadable."
                             },
                             quantity = new
                             {
@@ -170,7 +175,7 @@ public sealed class GeminiInvoiceVisionService : IInvoiceVisionService
                                 description = "Your confidence for this row from 0 to 100."
                             }
                         },
-                        required = new[] { "productName", "batchNumber", "expiryDate", "quantity", "baseUnitRate", "netLineAmount", "cgstPercent", "sgstPercent", "igstPercent", "gstPercent", "explicitNetPurchaseUnitPrice", "mrp", "confidence" }
+                        required = new[] { "productName", "batchNumber", "manufacturingDate", "expiryDate", "quantity", "baseUnitRate", "netLineAmount", "cgstPercent", "sgstPercent", "igstPercent", "gstPercent", "explicitNetPurchaseUnitPrice", "mrp", "confidence" }
                     }
                 }
             },
@@ -187,15 +192,16 @@ Sl No, HSN/SAC, Rack No, Item Description, Quantity/Billed, Free, Pack, Batch, E
 
 For EVERY row, extract:
 1. Product Name
-2. Batch Number
-3. Expiry Date
-4. Billed Quantity
-5. Base Unit Rate before tax
-6. Final NETAMT for the complete billed row, when printed
-7. CGST, SGST, IGST or combined GST percentages
-8. Explicit tax-inclusive net purchase unit price only when separately labelled
-9. MRP
-10. Confidence
+2. Batch Number / Lot Number
+3. Manufacturing Date (if printed)
+4. Expiry / Use Before date (if printed)
+5. Billed Quantity
+6. Base Unit Rate before tax
+7. Final NETAMT for the complete billed row, when printed
+8. CGST, SGST, IGST or combined GST percentages
+9. Explicit tax-inclusive net purchase unit price only when separately labelled
+10. MRP
+11. Confidence
 
 Purchase-price rules are critical:
 - Do NOT copy the normal RATE column directly as the final purchase unit price. It is commonly the pre-tax rate.
@@ -208,7 +214,8 @@ Purchase-price rules are critical:
 - netLineAmount means the final amount for that single product row after discounts and tax. Do NOT substitute VALUE, taxable value, sub-total, GST amount or the invoice grand total.
 - Never use MRP as the purchase rate. Never divide a whole-invoice total by a row quantity.
 - If neither a reliable NETAMT, tax-inclusive unit price, nor both a base rate and its applicable tax percentage can be identified, return 0 for the missing price data so the pharmacist can correct it manually.
-- Batch must come from the Batch column. Do not use HSN, rack, price, invoice number or GST number as the batch.
+- Batch must come from the Batch column. Do not use HSN, rack, price, invoice number or GST number as the batch. A soap label may use month/year of manufacture instead of a batch number; capture that value in manufacturingDate, not as a fake batch number.
+- Manufacturing date may be printed as DD/MM/YYYY, MM/YYYY, MM/YY or similar. Normalize a month/year-only manufacturing date to the first day of that month (for example, 08/2026 -> 2026-08-01). Return an empty string when it is not printed or cannot be read.
 - Expiry / use-before labels may be MM/YY, MM-YY, MM/YYYY, DD/MM/YYYY or similar. Convert them to YYYY-MM-DD using the label wording:
   * If the label says "Expiry", "Expiry Date", "Expires" or equivalent with month/year, use the last calendar day of that named month.
   * If the label says "Use Before" with month/year, the 2025 Cosmetics (Amendment) Rules define use before as before the first day of the stated month; represent the last usable calendar day as the final day of the preceding month.
@@ -485,6 +492,7 @@ Purchase-price rules are critical:
                 !string.IsNullOrWhiteSpace(item.ProductName) ||
                 !string.IsNullOrWhiteSpace(item.BatchNumber) ||
                 !string.IsNullOrWhiteSpace(item.ExpiryDateText) ||
+                !string.IsNullOrWhiteSpace(item.ManufacturingDateText) ||
                 item.Quantity > 0m)
             .ToList();
 
@@ -512,6 +520,7 @@ Purchase-price rules are critical:
         var product = Clean(item.ProductName, 200);
         var batch = Clean(item.BatchNumber, 100);
         var expiryText = Clean(item.ExpiryDate, 20);
+        var manufacturingDateText = Clean(item.ManufacturingDate, 20);
         var confidence = Math.Clamp(item.Confidence, 0m, 100m);
         var quantity = item.Quantity > 0m ? Math.Min(item.Quantity, 1_000_000m) : 0m;
         var baseUnitRate = item.BaseUnitRate > 0m
@@ -569,6 +578,7 @@ Purchase-price rules are critical:
             product,
             batch,
             expiryText,
+            manufacturingDateText,
             quantity,
             baseUnitRate,
             netLineAmount,
@@ -703,6 +713,9 @@ Purchase-price rules are critical:
         [JsonPropertyName("expiryDate")]
         public string? ExpiryDate { get; set; }
 
+        [JsonPropertyName("manufacturingDate")]
+        public string? ManufacturingDate { get; set; }
+
         [JsonPropertyName("quantity")]
         public decimal Quantity { get; set; }
 
@@ -747,6 +760,7 @@ public sealed record InvoiceVisionItem(
     string ProductName,
     string BatchNumber,
     string ExpiryDateText,
+    string ManufacturingDateText,
     decimal Quantity,
     decimal BaseUnitRate,
     decimal NetLineAmount,
