@@ -293,8 +293,17 @@ public sealed class InvoiceCaptureController : Controller
                 var hasBatch = !string.IsNullOrWhiteSpace(item.BatchNumber);
                 var hasExpiry = TryParseVisionExpiry(item.ExpiryDateText, out var expiry);
                 var hasQuantity = item.Quantity > 0m;
+                var hasPurchasePrice = item.PurchaseUnitPrice > 0m;
+                var hasMrp = item.Mrp > 0m;
 
-                var valid = hasProduct && hasBatch && hasExpiry && hasQuantity;
+                var valid = hasProduct && hasBatch && hasExpiry && hasQuantity &&
+                            hasPurchasePrice && hasMrp;
+
+                var validationMessage = !hasPurchasePrice
+                    ? "Final purchase cost could not be calculated. Verify NETAMT or the GST percentages and enter the tax-inclusive purchase price."
+                    : !hasMrp
+                        ? "MRP could not be read confidently. Enter the invoice MRP before saving."
+                        : $"Purchase price calculated including GST ({item.PurchasePriceBasis}). Verify the row before saving stock.";
 
                 import.Items.Add(new InvoiceImportItem
                 {
@@ -304,15 +313,13 @@ public sealed class InvoiceCaptureController : Controller
                     BatchNumber = item.BatchNumber,
                     ExpiryDate = hasExpiry ? expiry : null,
                     Quantity = hasQuantity ? item.Quantity : null,
-                    PurchaseUnitPrice = item.PurchaseUnitPrice > 0m
-                        ? Math.Round(Math.Min(item.PurchaseUnitPrice, 999_999_999m), 2)
+                    PurchaseUnitPrice = hasPurchasePrice
+                        ? Math.Round(Math.Min(item.PurchaseUnitPrice, 999_999_999m), 2, MidpointRounding.AwayFromZero)
                         : null,
-                    Mrp = item.Mrp > 0m ? Math.Round(Math.Min(item.Mrp, 999_999_999m), 2) : null,
+                    Mrp = hasMrp ? Math.Round(Math.Min(item.Mrp, 999_999_999m), 2, MidpointRounding.AwayFromZero) : null,
                     Confidence = Math.Clamp(item.Confidence, 0m, 100m),
                     ValidationStatus = valid ? "ready" : "needs_review",
-                    ValidationMessage = valid
-                        ? "AI extraction complete. Verify the row before saving stock."
-                        : "One or more required fields could not be read confidently. Please verify this row.",
+                    ValidationMessage = validationMessage,
                     CreatedAt = now,
                     UpdatedAt = now
                 });
@@ -525,13 +532,32 @@ public sealed class InvoiceCaptureController : Controller
                 item.BatchNumber,
                 item.ExpiryDateText,
                 item.Quantity > 0m
-                    ? item.Quantity.ToString(CultureInfo.InvariantCulture)
+                    ? $"Qty={item.Quantity.ToString(CultureInfo.InvariantCulture)}"
+                    : string.Empty,
+                item.BaseUnitRate > 0m
+                    ? $"Rate={item.BaseUnitRate.ToString(CultureInfo.InvariantCulture)}"
+                    : string.Empty,
+                item.NetLineAmount > 0m
+                    ? $"NetAmount={item.NetLineAmount.ToString(CultureInfo.InvariantCulture)}"
+                    : string.Empty,
+                item.CgstPercent > 0m
+                    ? $"CGST={item.CgstPercent.ToString(CultureInfo.InvariantCulture)}%"
+                    : string.Empty,
+                item.SgstPercent > 0m
+                    ? $"SGST={item.SgstPercent.ToString(CultureInfo.InvariantCulture)}%"
+                    : string.Empty,
+                item.IgstPercent > 0m
+                    ? $"IGST={item.IgstPercent.ToString(CultureInfo.InvariantCulture)}%"
+                    : string.Empty,
+                item.GstPercent > 0m
+                    ? $"GST={item.GstPercent.ToString(CultureInfo.InvariantCulture)}%"
                     : string.Empty,
                 item.PurchaseUnitPrice > 0m
-                    ? item.PurchaseUnitPrice.ToString(CultureInfo.InvariantCulture)
+                    ? $"PurchasePriceInclTax={item.PurchaseUnitPrice.ToString(CultureInfo.InvariantCulture)}"
                     : string.Empty,
+                item.PurchasePriceBasis,
                 item.Mrp > 0m
-                    ? item.Mrp.ToString(CultureInfo.InvariantCulture)
+                    ? $"MRP={item.Mrp.ToString(CultureInfo.InvariantCulture)}"
                     : string.Empty
             }.Where(value => !string.IsNullOrWhiteSpace(value)));
 
