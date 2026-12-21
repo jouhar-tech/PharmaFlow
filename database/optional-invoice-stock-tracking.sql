@@ -7,6 +7,7 @@ BEGIN;
 -- Supplier invoice drafts keep a non-null text value for their OCR row, but store
 -- independent confirmations when the actual product packaging has no such label.
 ALTER TABLE public.invoice_import_items
+    ADD COLUMN IF NOT EXISTS manufacturing_date DATE NULL,
     ADD COLUMN IF NOT EXISTS batch_number_not_on_pack_confirmed BOOLEAN NOT NULL DEFAULT FALSE,
     ADD COLUMN IF NOT EXISTS expiry_not_on_pack_confirmed BOOLEAN NOT NULL DEFAULT FALSE;
 
