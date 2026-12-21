@@ -928,7 +928,14 @@ public sealed class InventoryController : Controller
             return BadRequest(new { message = "Price is invalid." });
 
         var duplicateBatch = normalizedBatch is null
-            ? false
+            ? await _dbContext.ProductBatches
+                .AsNoTracking()
+                .AnyAsync(
+                    b => b.ProductId == productId &&
+                         b.BatchId != batchId &&
+                         b.BatchNumber == null &&
+                         b.ExpiryDate == expiryDate,
+                    cancellationToken)
             : await _dbContext.ProductBatches
                 .AsNoTracking()
                 .AnyAsync(
