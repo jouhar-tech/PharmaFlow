@@ -289,8 +289,8 @@
                         <tr>
                             <td>@item.RowNumber</td>
                             <td>@item.ProductName</td>
-                            <td>@(string.IsNullOrWhiteSpace(item.BatchNumber) ? "Not recorded" : item.BatchNumber)</td>
-                            <td>@(item.ExpiryDate?.ToString("dd MMM yyyy") ?? "Not tracked")</td>
+                            <td>@(item.BatchNumberNotOnPackConfirmed ? "Not on pack (confirmed)" : string.IsNullOrWhiteSpace(item.BatchNumber) ? "Not recorded" : item.BatchNumber)</td>
+                            <td>@(item.ExpiryNotOnPackConfirmed ? "Not on pack (confirmed)" : item.ExpiryDate?.ToString("dd MMM yyyy") ?? "Not tracked")</td>
                             <td>@item.Quantity</td>
                             <td>@(item.PurchaseUnitPrice.HasValue ? "₹ " + item.PurchaseUnitPrice.Value.ToString("N2", System.Globalization.CultureInfo.GetCultureInfo("en-IN")) : "—")</td>
                             <td>@(item.Mrp.HasValue ? "₹ " + item.Mrp.Value.ToString("N2", System.Globalization.CultureInfo.GetCultureInfo("en-IN")) : "—")</td>
