@@ -1355,6 +1355,7 @@ public sealed class InvoiceCaptureController : Controller
                 .Include(batch => batch.Product)
                 .Where(batch =>
                     batch.Product.ProfileId == import.ProfileId &&
+                    batch.BatchNumber != null &&
                     requestedBatchKeys.Contains(batch.BatchNumber.Trim().ToUpper()))
                 .ToListAsync(cancellationToken);
 
@@ -1504,6 +1505,14 @@ public sealed class InvoiceCaptureController : Controller
         Product? product = nameProduct ?? batchProduct;
         if (product is null)
             return ("ready", "A new product and stock record will be created. Missing tracking details were explicitly confirmed.", null, null);
+
+        if (!hasBatch)
+        {
+            var trackingDescription = hasExpiry
+                ? "no printed batch number; the recorded expiry date will identify this stock bucket"
+                : "no printed batch number or expiry; this will be kept in the product's untracked stock bucket";
+            return ("ready", $"Existing product found. The pharmacist confirmed {trackingDescription}.", product.ProductId, null);
+        }
 
         var existingBatch = batchMatches
             .Where(batch => batch.ProductId == product.ProductId)
