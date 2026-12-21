@@ -450,9 +450,9 @@ public sealed class ProfileController : Controller
         (string Name, string Price, string Duration, string Bonus)? selectedPlan =
             (plan ?? string.Empty).Trim().ToLowerInvariant() switch
             {
-                "monthly" => ("Monthly", "₹299", "1 month", "No extra days"),
-                "six-month" => ("6 Month", "₹1,699", "6 months", "10 additional days"),
-                "annual" => ("Annual", "₹3,299", "12 months", "1 additional month"),
+                "monthly" => ("Monthly", "₹399", "1 month", "No extra days"),
+                "six-month" => ("6 Month", "₹2,299", "6 months", "10 additional days"),
+                "annual" => ("Annual", "₹4,399", "12 months", "1 additional month"),
                 _ => null
             };
 
