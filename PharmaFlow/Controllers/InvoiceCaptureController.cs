@@ -1431,33 +1431,40 @@ public sealed class InvoiceCaptureController : Controller
         IReadOnlyDictionary<string, List<Product>> productMap,
         IReadOnlyDictionary<string, List<ProductBatch>> batchMap)
     {
-        if (string.IsNullOrWhiteSpace(item.ProductName) ||
-            string.IsNullOrWhiteSpace(item.BatchNumber) ||
-            !item.ExpiryDate.HasValue ||
-            item.Quantity is not > 0)
-        {
-            return ("needs_review", item.ValidationMessage ?? "Complete the required fields.", null, null);
-        }
+        if (string.IsNullOrWhiteSpace(item.ProductName) || item.Quantity is not > 0)
+            return ("needs_review", item.ValidationMessage ?? "Complete the product name and quantity.", null, null);
+
+        var hasBatch = !string.IsNullOrWhiteSpace(item.BatchNumber);
+        var hasExpiry = item.ExpiryDate.HasValue;
+
+        if (!hasBatch && !item.BatchNumberNotOnPackConfirmed)
+            return ("needs_review", "Batch number was not detected on the invoice. Check the product packaging and enter it, or confirm that no batch/lot number is printed.", null, null);
+
+        if (!hasExpiry && !item.ExpiryNotOnPackConfirmed)
+            return ("needs_review", "Expiry was not detected on the invoice. Check the product packaging and enter the expiry/use-before date, or confirm that no such date is printed.", null, null);
+
+        if ((hasBatch && item.BatchNumberNotOnPackConfirmed) ||
+            (hasExpiry && item.ExpiryNotOnPackConfirmed))
+            return ("needs_review", "Enter a tracking value or confirm it is not printed. Do not select both for the same field.", null, null);
+
+        if (hasExpiry && item.ExpiryDate!.Value < GetIndiaToday())
+            return ("needs_review", "Expiry date is already in the past.", null, null);
 
         if (item.PurchaseUnitPrice is not > 0m)
-        {
             return ("needs_review",
                 "Final tax-inclusive purchase price could not be calculated. Verify NETAMT or enter the price after applying GST.",
                 null,
                 null);
-        }
 
         if (item.Mrp is not > 0m)
-        {
             return ("needs_review", "MRP could not be read confidently. Enter the invoice MRP.", null, null);
-        }
 
         var productKey = NormalizeKey(item.ProductName);
         var batchKey = NormalizeKey(item.BatchNumber);
         var nameMatches = productMap.TryGetValue(productKey, out var namedProducts)
             ? namedProducts
             : new List<Product>();
-        var batchMatches = batchMap.TryGetValue(batchKey, out var matchedBatches)
+        var batchMatches = hasBatch && batchMap.TryGetValue(batchKey, out var matchedBatches)
             ? matchedBatches
             : new List<ProductBatch>();
         var batchProducts = batchMatches
@@ -1468,27 +1475,19 @@ public sealed class InvoiceCaptureController : Controller
         Product? nameProduct = null;
 
         if (nameMatches.Count == 1)
-        {
             nameProduct = nameMatches[0];
-        }
         else if (nameMatches.Count > 1 && batchProducts.Count == 1 &&
                  nameMatches.Any(candidate => candidate.ProductId == batchProducts[0].ProductId))
-        {
             nameProduct = batchProducts[0];
-        }
         else if (nameMatches.Count > 1)
-        {
-            return ("needs_review", "Multiple inventory products have this name. Verify the product or batch number.", null, null);
-        }
+            return ("needs_review", "Multiple inventory products have this name. Enter a batch number if available or resolve the duplicate product records before saving.", null, null);
 
         Product? batchProduct;
         if (batchProducts.Count > 1)
         {
             if (nameProduct is null ||
                 !batchProducts.Any(candidate => candidate.ProductId == nameProduct.ProductId))
-            {
                 return ("needs_review", "This batch number belongs to more than one product. The medicine name does not identify one of those products.", null, null);
-            }
 
             batchProduct = nameProduct;
             batchMatches = batchMatches.Where(batch => batch.ProductId == nameProduct.ProductId).ToList();
@@ -1500,13 +1499,11 @@ public sealed class InvoiceCaptureController : Controller
 
         if (nameProduct is not null && batchProduct is not null &&
             nameProduct.ProductId != batchProduct.ProductId)
-        {
             return ("needs_review", "The product name and batch number match different inventory products.", null, null);
-        }
 
         Product? product = nameProduct ?? batchProduct;
         if (product is null)
-            return ("ready", "A new product and stock batch will be created.", null, null);
+            return ("ready", "A new product and stock record will be created. Missing tracking details were explicitly confirmed.", null, null);
 
         var existingBatch = batchMatches
             .Where(batch => batch.ProductId == product.ProductId)
@@ -1517,19 +1514,9 @@ public sealed class InvoiceCaptureController : Controller
             return ("needs_review", "This batch is quarantined and cannot receive new stock.", product.ProductId, existingBatch.BatchId);
 
         if (existingBatch is not null)
-        {
-            return (
-                "ready",
-                "Matching product and batch number found. On-hand quantity, expiry and available prices will be replaced with the new receipt details.",
-                product.ProductId,
-                existingBatch.BatchId);
-        }
+            return ("ready", "Matching product and batch number found. Existing on-hand quantity and receipt details will be updated.", product.ProductId, existingBatch.BatchId);
 
-        return (
-            "ready",
-            "Existing product found. Previous on-hand stock will be marked sold out and a new batch will be created for this expiry.",
-            product.ProductId,
-            null);
+        return ("ready", "Existing product found. Previous on-hand stock will be marked sold out and a new stock record will be created.", product.ProductId, null);
     }
 
     private static (bool IsValid, string Message) ValidateParsedItem(
@@ -1567,16 +1554,23 @@ public sealed class InvoiceCaptureController : Controller
         if (item.ProductName.Length > 200)
             return "Product name must be 200 characters or fewer.";
 
-        if (string.IsNullOrWhiteSpace(item.BatchNumber))
-            return "Batch number is required.";
+        var hasBatch = !string.IsNullOrWhiteSpace(item.BatchNumber);
+        if (!hasBatch && !item.BatchNumberNotOnPackConfirmed)
+            return "Check the product packaging. Enter the batch/lot number or explicitly confirm that it is not printed.";
 
-        if (item.BatchNumber.Length > 100)
+        if (hasBatch && item.BatchNumberNotOnPackConfirmed)
+            return "A batch number is entered. Untick the confirmation that no batch number is printed.";
+
+        if (item.BatchNumber?.Length > 100)
             return "Batch number must be 100 characters or fewer.";
 
-        if (!item.ExpiryDate.HasValue)
-            return "Expiry date is required.";
+        if (!item.ExpiryDate.HasValue && !item.ExpiryNotOnPackConfirmed)
+            return "Check the product packaging. Enter the expiry/use-before date or explicitly confirm that no such date is printed.";
 
-        if (item.ExpiryDate.Value < GetIndiaToday())
+        if (item.ExpiryDate.HasValue && item.ExpiryNotOnPackConfirmed)
+            return "An expiry date is entered. Untick the confirmation that no expiry date is printed.";
+
+        if (item.ExpiryDate.HasValue && item.ExpiryDate.Value < GetIndiaToday())
             return "Expiry date cannot be earlier than today.";
 
         if (item.Quantity is not > 0)
@@ -1620,11 +1614,14 @@ public sealed class InvoiceCaptureController : Controller
         return System.Text.RegularExpressions.Regex.Replace(text, @"\s+", " ");
     }
 
-    private static string BatchKey(long productId, string batchNumber) =>
-        $"{productId}\u001F{NormalizeKey(batchNumber)}";
+    private static string BatchKey(long productId, string? batchNumber, DateOnly? expiryDate)
+    {
+        if (!string.IsNullOrWhiteSpace(batchNumber))
+            return $"{productId}\\u001FBATCH:{NormalizeKey(batchNumber)}";
 
-    private static string BatchKey(long productId, string batchNumber, DateOnly expiryDate) =>
-        BatchKey(productId, batchNumber);
+        var expiryKey = expiryDate?.ToString("yyyyMMdd", CultureInfo.InvariantCulture) ?? "NO-EXPIRY";
+        return $"{productId}\\u001FNO-BATCH:{expiryKey}";
+    }
 
     private async Task CleanupExpiredDraftsAsync(
         long profileId,
@@ -1672,8 +1669,8 @@ public sealed class InvoiceCaptureController : Controller
     private sealed record AggregatedStockRow(
         InvoiceReviewItemViewModel FirstItem,
         Product Product,
-        string BatchNumber,
-        DateOnly ExpiryDate,
+        string? BatchNumber,
+        DateOnly? ExpiryDate,
         decimal Quantity,
         decimal? PurchaseUnitPrice,
         decimal? Mrp,
