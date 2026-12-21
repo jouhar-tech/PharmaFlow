@@ -151,6 +151,7 @@ public class ApplicationDbContext : DbContext, IDataProtectionKeyContext
             entity.Property(item => item.ProductName).HasColumnName("product_name");
             entity.Property(item => item.BatchNumber).HasColumnName("batch_number");
             entity.Property(item => item.ExpiryDate).HasColumnName("expiry_date");
+            entity.Property(item => item.ManufacturingDate).HasColumnName("manufacturing_date");
             entity.Property(item => item.BatchNumberNotOnPackConfirmed).HasColumnName("batch_number_not_on_pack_confirmed");
             entity.Property(item => item.ExpiryNotOnPackConfirmed).HasColumnName("expiry_not_on_pack_confirmed");
             entity.Property(item => item.Quantity).HasColumnName("quantity");
