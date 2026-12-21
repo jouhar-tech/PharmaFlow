@@ -32,7 +32,7 @@ public sealed class GeneratedBillViewModel
 public sealed class GeneratedBillLineViewModel
 {
     public string ProductName { get; init; } = string.Empty;
-    public string BatchNumber { get; init; } = string.Empty;
+    public string? BatchNumber { get; init; }
     public decimal Quantity { get; init; }
     public decimal UnitPrice { get; init; }
     public decimal Mrp { get; init; }
