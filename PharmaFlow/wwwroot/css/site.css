@@ -21269,3 +21269,22 @@ body.theme-dark .slow-moving-empty-action {
   line-height: 1.25;
   font-weight: 650;
 }
+
+
+/* Invoice review: make the tax-inclusive purchase-price basis explicit. */
+.invoice-review-price-note {
+    margin: 0 0 .75rem;
+    padding: .75rem .9rem;
+    border: 1px solid #cbe8dc;
+    border-radius: .7rem;
+    background: #f1faf5;
+    color: #315b4e;
+    font-size: .78rem;
+    line-height: 1.55;
+}
+.invoice-review-price-note strong {
+    display: block;
+    margin-bottom: .15rem;
+    color: #176d5e;
+    font-weight: 850;
+}
