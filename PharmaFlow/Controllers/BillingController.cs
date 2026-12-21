@@ -835,7 +835,7 @@ public sealed class BillingController : Controller
                         b.Product.ProfileId == profileId &&
                         b.IsActive &&
                         !b.IsQuarantined &&
-                        b.ExpiryDate >= today &&
+                        (b.ExpiryDate == null || b.ExpiryDate >= today) &&
                         b.QuantityOnHand >= line.Quantity)
                     .ExecuteUpdateAsync(setters => setters
                         .SetProperty(b => b.QuantityOnHand, b => b.QuantityOnHand - line.Quantity)
