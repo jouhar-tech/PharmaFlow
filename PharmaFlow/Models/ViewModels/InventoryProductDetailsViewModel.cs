@@ -26,9 +26,9 @@ public sealed class InventoryProductDetailsViewModel
 public sealed class InventoryBatchDetailsViewModel
 {
     public long BatchId { get; init; }
-    public string BatchNumber { get; init; } = string.Empty;
+    public string? BatchNumber { get; init; }
     public DateOnly? ManufacturingDate { get; init; }
-    public DateOnly ExpiryDate { get; init; }
+    public DateOnly? ExpiryDate { get; init; }
     public decimal QuantityOnHand { get; init; }
     public decimal PurchaseUnitPrice { get; init; }
     public decimal SellingUnitPrice { get; init; }

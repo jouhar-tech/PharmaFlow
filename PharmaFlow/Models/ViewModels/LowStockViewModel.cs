@@ -19,7 +19,7 @@ public sealed class LowStockItemViewModel
     public string? GenericName { get; init; }
     public string? BrandName { get; init; }
     public string? Barcode { get; init; }
-    public string BatchNumber { get; init; } = string.Empty;
+    public string? BatchNumber { get; init; }
     public decimal Quantity { get; init; }
     public DateOnly? ExpiryDate { get; init; }
     public decimal SellingUnitPrice { get; init; }

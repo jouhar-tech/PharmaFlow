@@ -127,11 +127,11 @@
                                     {
                                         <div class="purchase-product-grid-row">
                                             <strong>@item.ProductName</strong>
-                                            <span>@item.BatchNumber</span>
+                                            <span>@(string.IsNullOrWhiteSpace(item.BatchNumber) ? "Not recorded" : item.BatchNumber)</span>
                                             <span>@item.Quantity.ToString("0.##")</span>
                                             <span>@(item.PurchaseUnitPrice.HasValue ? "₹ " + item.PurchaseUnitPrice.Value.ToString("N2", System.Globalization.CultureInfo.GetCultureInfo("en-IN")) : "—")</span>
                                             <span>@(item.Mrp.HasValue ? "₹ " + item.Mrp.Value.ToString("N2", System.Globalization.CultureInfo.GetCultureInfo("en-IN")) : "—")</span>
-                                            <span>@(item.ExpiryDate?.ToString("dd MMM yyyy") ?? "—")</span>
+                                            <span>@(item.ExpiryDate?.ToString("dd MMM yyyy") ?? "Not tracked")</span>
                                         </div>
                                     }
                                 </div>

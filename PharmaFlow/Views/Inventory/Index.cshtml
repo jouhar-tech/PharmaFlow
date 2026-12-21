@@ -122,7 +122,7 @@
                                 <div class="inventory-product-icon"><svg class="pharma-feature-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7 21a5 5 0 0 1 0-10h3a5 5 0 0 1 0 10H7Z"/><path d="m8 11 7-7a4.95 4.95 0 1 1 7 7l-7 7"/><path d="m11 8 5 5"/></svg></div>
                                 <div class="inventory-product-heading">
                                     <h2>@item.ProductName</h2>
-                                    <span>Batch : @item.BatchNumber</span>
+                                    <span>Batch : @(string.IsNullOrWhiteSpace(item.BatchNumber) ? "Not recorded" : item.BatchNumber)</span>
                                 </div>
                                 <span class="product-card-chevron" aria-hidden="true">›</span>
                             </div>
@@ -135,7 +135,7 @@
                                 <div>
                                     <span class="inventory-detail-label">EXPIRY DATE</span>
                                     <strong class="@(item.IsExpiring ? "inventory-expiry-warning" : "")">
-                                        @item.ExpiryDate.ToString("dd MMM yyyy")
+                                        @(item.ExpiryDate?.ToString("dd MMM yyyy") ?? "Not tracked")
                                     </strong>
                                 </div>
                                 <div>

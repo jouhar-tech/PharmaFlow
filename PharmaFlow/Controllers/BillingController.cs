@@ -98,8 +98,9 @@ public sealed class BillingController : Controller
                     b.IsActive &&
                     !b.IsQuarantined &&
                     b.QuantityOnHand > 0 &&
-                    b.ExpiryDate >= todayIndia)
+                    (b.ExpiryDate == null || b.ExpiryDate >= todayIndia))
                 .OrderBy(b => b.ProductId)
+                .ThenBy(b => b.ExpiryDate == null)
                 .ThenBy(b => b.ExpiryDate)
                 .ThenBy(b => b.BatchNumber)
                 .Select(b => new
@@ -269,6 +270,7 @@ public sealed class BillingController : Controller
                 .Include(batch => batch.Product)
                 .Where(batch =>
                     batch.Product.ProfileId == profileId &&
+                    batch.BatchNumber != null &&
                     batch.BatchNumber.Trim().ToUpper() == batchNumber.ToUpperInvariant())
                 .OrderBy(batch => batch.BatchId)
                 .ToListAsync(cancellationToken);
@@ -616,7 +618,7 @@ public sealed class BillingController : Controller
                 if (!batch.IsActive || batch.IsQuarantined)
                     return await BillingErrorAsync(transaction, $"Batch {batch.BatchNumber} is not available for sale.");
 
-                if (batch.ExpiryDate < today)
+                if (batch.ExpiryDate.HasValue && batch.ExpiryDate.Value < today)
                     return await BillingErrorAsync(transaction, $"Batch {batch.BatchNumber} has expired and cannot be sold.");
 
                 if (batch.QuantityOnHand < line.Quantity)
@@ -833,7 +835,7 @@ public sealed class BillingController : Controller
                         b.Product.ProfileId == profileId &&
                         b.IsActive &&
                         !b.IsQuarantined &&
-                        b.ExpiryDate >= today &&
+                        (b.ExpiryDate == null || b.ExpiryDate >= today) &&
                         b.QuantityOnHand >= line.Quantity)
                     .ExecuteUpdateAsync(setters => setters
                         .SetProperty(b => b.QuantityOnHand, b => b.QuantityOnHand - line.Quantity)

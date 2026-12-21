@@ -12,8 +12,8 @@ public sealed class CreateBillItemViewModel
 {
     public long BatchId { get; init; }
     public string ProductName { get; init; } = string.Empty;
-    public string BatchNumber { get; init; } = string.Empty;
-    public DateOnly ExpiryDate { get; init; }
+    public string? BatchNumber { get; init; }
+    public DateOnly? ExpiryDate { get; init; }
     public decimal Quantity { get; init; }
     public decimal Mrp { get; init; }
     public decimal UnitPrice { get; init; }

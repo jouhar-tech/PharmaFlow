@@ -174,14 +174,16 @@ namespace PharmaFlow.Controllers
                     .Select(group => new
                     {
                         ExpiringSoonCount = group.Count(batch =>
-                            batch.ExpiryDate >= today &&
-                            batch.ExpiryDate <= ninetyDaysFromToday),
+                            batch.ExpiryDate.HasValue &&
+                            batch.ExpiryDate.Value >= today &&
+                            batch.ExpiryDate.Value <= ninetyDaysFromToday),
                         LowStockCount = group.Count(batch =>
                             batch.QuantityOnHand < 3m),
                         ExpiryAtRiskValue = group
                             .Where(batch =>
-                                batch.ExpiryDate >= today &&
-                                batch.ExpiryDate <= ninetyDaysFromToday)
+                                batch.ExpiryDate.HasValue &&
+                                batch.ExpiryDate.Value >= today &&
+                                batch.ExpiryDate.Value <= ninetyDaysFromToday)
                             .Sum(batch => (decimal?)(
                                 batch.QuantityOnHand *
                                 (batch.PurchaseUnitPrice > 0m

@@ -327,6 +327,7 @@ public sealed class InventoryController : Controller
                     .Include(batch => batch.Product)
                     .Where(batch =>
                         batch.Product.ProfileId == profileId &&
+                        batch.BatchNumber != null &&
                         batch.BatchNumber.Trim().ToUpper() == normalizedBatch)
                     .OrderBy(batch => batch.BatchId)
                     .ToListAsync(cancellationToken);
@@ -723,7 +724,7 @@ public sealed class InventoryController : Controller
         decimal quantityOnHand,
         decimal purchaseUnitPrice,
         decimal sellingUnitPrice,
-        DateOnly expiryDate,
+        DateOnly? expiryDate,
         string? manufacturer,
         decimal? gstRate,
         string? barcode,
@@ -758,15 +759,19 @@ public sealed class InventoryController : Controller
             return NotFound();
 
         var normalizedName = NormalizeText(productName, 200);
-        var normalizedBatch = NormalizeText(batchNumber, 100);
+        var normalizedBatch = NormalizeNullableText(batchNumber, 100);
         var normalizedManufacturer = NormalizeNullableText(manufacturer, 200);
         var normalizedBarcode = NormalizeNullableText(barcode, 100);
 
         if (normalizedName is null)
             ModelState.AddModelError(nameof(productName), "Product name is required.");
 
-        if (normalizedBatch is null)
-            ModelState.AddModelError(nameof(batchNumber), "Batch number is required.");
+        if (expiryDate.HasValue && expiryDate.Value < GetIndiaToday())
+            ModelState.AddModelError(nameof(expiryDate), "Expiry date cannot be earlier than today.");
+
+        if (batch.ManufacturingDate.HasValue && expiryDate.HasValue &&
+            batch.ManufacturingDate.Value > expiryDate.Value)
+            ModelState.AddModelError(nameof(expiryDate), "Expiry date cannot be earlier than the manufacturing date.");
 
         if (gstRate is < 0m or > 100m)
             ModelState.AddModelError(nameof(gstRate), "GST rate must be between 0 and 100.");
@@ -784,17 +789,28 @@ public sealed class InventoryController : Controller
             return RedirectToAction(nameof(Details), new { productId, batchId, returnTo = NormalizeReturnTo(returnTo) });
         }
 
-        var duplicateBatch = await _dbContext.ProductBatches
-            .AsNoTracking()
-            .AnyAsync(
-                b => b.ProductId == productId &&
-                     b.BatchId != batchId &&
-                     b.BatchNumber.ToLower() == normalizedBatch!.ToLower(),
-                cancellationToken);
+        var duplicateBatch = normalizedBatch is null
+            ? await _dbContext.ProductBatches
+                .AsNoTracking()
+                .AnyAsync(
+                    other => other.ProductId == productId &&
+                             other.BatchId != batchId &&
+                             other.BatchNumber == null &&
+                             other.ExpiryDate == expiryDate,
+                    cancellationToken)
+            : await _dbContext.ProductBatches
+                .AsNoTracking()
+                .AnyAsync(
+                    other => other.ProductId == productId &&
+                             other.BatchId != batchId &&
+                             other.BatchNumber != null &&
+                             other.BatchNumber.ToLower() == normalizedBatch.ToLower(),
+                    cancellationToken);
 
         if (duplicateBatch)
         {
-            TempData["InventoryDetailsError"] = "Another batch with this batch number already exists for this product.";
+            TempData["InventoryDetailsError"] =
+                "Another stock record already uses this batch identity. Open that batch instead of creating a duplicate.";
             return RedirectToAction(nameof(Details), new { productId, batchId, returnTo = NormalizeReturnTo(returnTo) });
         }
 
@@ -804,7 +820,7 @@ public sealed class InventoryController : Controller
         product.Barcode = normalizedBarcode;
         product.UpdatedAt = DateTime.UtcNow;
 
-        batch.BatchNumber = normalizedBatch!;
+        batch.BatchNumber = normalizedBatch;
         batch.QuantityOnHand = decimal.Round(quantityOnHand, 2, MidpointRounding.AwayFromZero);
         batch.PurchaseUnitPrice = decimal.Round(purchaseUnitPrice, 2, MidpointRounding.AwayFromZero);
         batch.SellingUnitPrice = decimal.Round(sellingUnitPrice, 2, MidpointRounding.AwayFromZero);
@@ -886,7 +902,7 @@ public sealed class InventoryController : Controller
         long productId,
         long batchId,
         string? batchNumber,
-        DateOnly expiryDate,
+        DateOnly? expiryDate,
         DateOnly? manufacturingDate,
         decimal quantityOnHand,
         decimal purchaseUnitPrice,
@@ -910,11 +926,13 @@ public sealed class InventoryController : Controller
         if (batch is null)
             return NotFound();
 
-        var normalizedBatch = NormalizeText(batchNumber, 100);
-        if (normalizedBatch is null)
-            return BadRequest(new { message = "Batch number is required." });
+        var normalizedBatch = NormalizeNullableText(batchNumber, 100);
 
-        if (manufacturingDate.HasValue && manufacturingDate.Value > expiryDate)
+        if (expiryDate.HasValue && expiryDate.Value < GetIndiaToday())
+            return BadRequest(new { message = "Expiry date cannot be earlier than today." });
+
+        if (manufacturingDate.HasValue && expiryDate.HasValue &&
+            manufacturingDate.Value > expiryDate.Value)
             return BadRequest(new { message = "Manufacturing date cannot be later than expiry date." });
 
         if (quantityOnHand < 0m || quantityOnHand > 999_999_999m)
@@ -924,13 +942,23 @@ public sealed class InventoryController : Controller
             sellingUnitPrice < 0m || sellingUnitPrice > 999_999_999m)
             return BadRequest(new { message = "Price is invalid." });
 
-        var duplicateBatch = await _dbContext.ProductBatches
-            .AsNoTracking()
-            .AnyAsync(
-                b => b.ProductId == productId &&
-                     b.BatchId != batchId &&
-                     b.BatchNumber.ToLower() == normalizedBatch.ToLower(),
-                cancellationToken);
+        var duplicateBatch = normalizedBatch is null
+            ? await _dbContext.ProductBatches
+                .AsNoTracking()
+                .AnyAsync(
+                    b => b.ProductId == productId &&
+                         b.BatchId != batchId &&
+                         b.BatchNumber == null &&
+                         b.ExpiryDate == expiryDate,
+                    cancellationToken)
+            : await _dbContext.ProductBatches
+                .AsNoTracking()
+                .AnyAsync(
+                    b => b.ProductId == productId &&
+                         b.BatchId != batchId &&
+                         b.BatchNumber != null &&
+                         b.BatchNumber.ToLower() == normalizedBatch.ToLower(),
+                    cancellationToken);
 
         if (duplicateBatch)
             return BadRequest(new { message = "Another batch with this batch number already exists for this product." });
@@ -1175,9 +1203,11 @@ public sealed class InventoryController : Controller
         var mappingStopwatch = Stopwatch.StartNew();
         var items = rows.Select(row =>
         {
-            var daysLeft = row.ExpiryDate.DayNumber - today.DayNumber;
+            var daysLeft = row.ExpiryDate.HasValue
+                ? row.ExpiryDate.Value.DayNumber - today.DayNumber
+                : (int?)null;
             var isLowStock = row.Quantity < 3;
-            var isExpiring = daysLeft >= 0 && daysLeft <= 90;
+            var isExpiring = daysLeft is >= 0 and <= 90;
 
             var savedReorderItem = savedReorderItems.FirstOrDefault(saved =>
                 saved.ProductId == row.ProductId ||

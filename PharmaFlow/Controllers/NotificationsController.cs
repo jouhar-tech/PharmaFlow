@@ -56,19 +56,19 @@ public sealed class NotificationsController : Controller
             .GroupBy(_ => 1)
             .Select(group => new
             {
-                ExpiredCount = group.Count(batch => batch.ExpiryDate < today),
+                ExpiredCount = group.Count(batch => batch.ExpiryDate.HasValue && batch.ExpiryDate.Value < today),
                 ExpiredValue = group
-                    .Where(batch => batch.ExpiryDate < today)
+                    .Where(batch => batch.ExpiryDate.HasValue && batch.ExpiryDate.Value < today)
                     .Sum(batch => (decimal?)(batch.QuantityOnHand * batch.PurchaseUnitPrice)) ?? 0m,
                 CriticalExpiryCount = group.Count(batch =>
-                    batch.ExpiryDate >= today && batch.ExpiryDate <= criticalExpiryEnd),
+                    batch.ExpiryDate.HasValue && batch.ExpiryDate.Value >= today && batch.ExpiryDate.Value <= criticalExpiryEnd),
                 CriticalExpiryValue = group
-                    .Where(batch => batch.ExpiryDate >= today && batch.ExpiryDate <= criticalExpiryEnd)
+                    .Where(batch => batch.ExpiryDate.HasValue && batch.ExpiryDate.Value >= today && batch.ExpiryDate.Value <= criticalExpiryEnd)
                     .Sum(batch => (decimal?)(batch.QuantityOnHand * batch.PurchaseUnitPrice)) ?? 0m,
                 UpcomingExpiryCount = group.Count(batch =>
-                    batch.ExpiryDate > criticalExpiryEnd && batch.ExpiryDate <= upcomingExpiryEnd),
+                    batch.ExpiryDate.HasValue && batch.ExpiryDate.Value > criticalExpiryEnd && batch.ExpiryDate.Value <= upcomingExpiryEnd),
                 UpcomingExpiryValue = group
-                    .Where(batch => batch.ExpiryDate > criticalExpiryEnd && batch.ExpiryDate <= upcomingExpiryEnd)
+                    .Where(batch => batch.ExpiryDate.HasValue && batch.ExpiryDate.Value > criticalExpiryEnd && batch.ExpiryDate.Value <= upcomingExpiryEnd)
                     .Sum(batch => (decimal?)(batch.QuantityOnHand * batch.PurchaseUnitPrice)) ?? 0m,
                 LowStockCount = group.Count(batch =>
                     batch.QuantityOnHand > 0 && batch.QuantityOnHand < 3m)
