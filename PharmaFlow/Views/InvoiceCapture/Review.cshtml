@@ -98,7 +98,7 @@
             <div class="invoice-review-toolbar">
                 <div>
                     <strong data-i18n="requiredFields">Required fields</strong>
-                    <span data-i18n="requiredFieldsDescription">Product Name, Batch No, Expiry Date and Qty must be correct.</span>
+                    <span data-i18n="requiredFieldsDescription">Product Name, Qty, purchase price and MRP must be correct. Enter batch and expiry details, or confirm each missing detail after checking the physical pack.</span>
                 </div>
                 <button type="button" class="btn btn-outline-secondary" id="invoiceAddRow" data-i18n="addRow">Add row</button>
             </div>
@@ -125,6 +125,9 @@
             <div class="invoice-review-price-note">
                 <strong>Purchase price includes GST.</strong>
                 When the invoice has NETAMT, the app divides NETAMT by billed quantity. Otherwise, it adds CGST + SGST or IGST to the pre-tax RATE. Verify the amount against the invoice before saving.
+            </div>
+            <div class="invoice-tracking-guidance" role="note">
+                Supplier invoices may omit batch or expiry details. Check the physical product packaging for every row. Confirm a detail is unavailable only when it is genuinely not printed on the pack; this confirmation does not waive applicable product-labelling requirements.
             </div>
 
             <div class="invoice-review-table-wrap">
@@ -286,8 +289,8 @@
                         <tr>
                             <td>@item.RowNumber</td>
                             <td>@item.ProductName</td>
-                            <td>@item.BatchNumber</td>
-                            <td>@item.ExpiryDate?.ToString("dd MMM yyyy")</td>
+                            <td>@(string.IsNullOrWhiteSpace(item.BatchNumber) ? "Not recorded" : item.BatchNumber)</td>
+                            <td>@(item.ExpiryDate?.ToString("dd MMM yyyy") ?? "Not tracked")</td>
                             <td>@item.Quantity</td>
                             <td>@(item.PurchaseUnitPrice.HasValue ? "₹ " + item.PurchaseUnitPrice.Value.ToString("N2", System.Globalization.CultureInfo.GetCultureInfo("en-IN")) : "—")</td>
                             <td>@(item.Mrp.HasValue ? "₹ " + item.Mrp.Value.ToString("N2", System.Globalization.CultureInfo.GetCultureInfo("en-IN")) : "—")</td>
@@ -318,7 +321,7 @@
                 const hasValue = Boolean(input.value.trim());
                 if (hasValue) confirmation.checked = false;
                 input.required = !confirmation.checked;
-                input.classList.toggle("is-missing", input.required && !hasValue);
+                input.classList.remove("is-missing");
                 input.classList.toggle("is-unverified", !hasValue && !confirmation.checked);
             };
 
