@@ -209,7 +209,11 @@ Purchase-price rules are critical:
 - Never use MRP as the purchase rate. Never divide a whole-invoice total by a row quantity.
 - If neither a reliable NETAMT, tax-inclusive unit price, nor both a base rate and its applicable tax percentage can be identified, return 0 for the missing price data so the pharmacist can correct it manually.
 - Batch must come from the Batch column. Do not use HSN, rack, price, invoice number or GST number as the batch.
-- Expiry may be MM/YY, MM-YY, MM/YYYY, DD/MM/YYYY or similar. Convert it to YYYY-MM-DD. For a month-only expiry such as 05-29, use the last day of that month (2029-05-31).
+- Expiry / use-before labels may be MM/YY, MM-YY, MM/YYYY, DD/MM/YYYY or similar. Convert them to YYYY-MM-DD using the label wording:
+  * If the label says "Expiry", "Expiry Date", "Expires" or equivalent with month/year, use the last calendar day of that named month.
+  * If the label says "Use Before" with month/year, the 2025 Cosmetics (Amendment) Rules define use before as before the first day of the stated month; represent the last usable calendar day as the final day of the preceding month.
+  * If the label says "expiry XX months from manufacture" or similar, read the manufacturing date and calculate the resulting date. Do not treat that instruction as missing expiry.
+  * Do not confuse a PAO/open-jar period such as 12M/24M with a fixed expiry date.
 - If any required field cannot be read confidently, return an empty string for text fields or 0 for quantity and lower the row confidence. Do not guess.
 - For metadata, identify the distributor/supplier name, supplier invoice number, invoice date, and final grand total from the invoice header/footer.
 - Do not confuse distributor name with customer/pharmacy name.
