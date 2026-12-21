@@ -72,8 +72,9 @@ public sealed class WidgetController : ControllerBase
                 // two inventory conditions: expiry within the next 90 days
                 // (including today) and low-stock batches.
                 ExpiringSoonCount = group.Count(batch =>
-                    batch.ExpiryDate >= today &&
-                    batch.ExpiryDate <= ninetyDaysFromToday),
+                    batch.ExpiryDate.HasValue &&
+                    batch.ExpiryDate.Value >= today &&
+                    batch.ExpiryDate.Value <= ninetyDaysFromToday),
                 LowStockCount = group.Count(batch =>
                     batch.QuantityOnHand < 3m)
             })
