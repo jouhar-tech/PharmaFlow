@@ -207,7 +207,7 @@ public sealed class PharmaFlowPushNotificationService : IPharmaFlowPushNotificat
                 ExpiringCount = g.Sum(b =>
                     b.ExpiryDate.HasValue && b.ExpiryDate.Value >= localDate && b.ExpiryDate.Value <= expiryCutoff ? 1 : 0),
                 ExpiringValue = g.Sum(b =>
-                    b.ExpiryDate >= localDate && b.ExpiryDate <= expiryCutoff
+                    b.ExpiryDate.HasValue && b.ExpiryDate.Value >= localDate && b.ExpiryDate.Value <= expiryCutoff
                         ? b.QuantityOnHand * b.PurchaseUnitPrice
                         : 0m),
                 LowStockCount = g.Sum(b =>
