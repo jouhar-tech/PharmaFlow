@@ -1131,11 +1131,22 @@ public sealed class InvoiceCaptureController : Controller
                 continue;
 
             var key = BatchKey(row.Product.ProductId, row.BatchNumber, row.ExpiryDate);
-            if (batchLookup.TryGetValue(key, out var existingBatch) && existingBatch.IsQuarantined)
+            if (batchLookup.TryGetValue(key, out var existingBatch))
             {
-                foreach (var item in row.SourceItems)
-                    validationErrors[item.ImportItemId] =
-                        "This batch is quarantined and cannot receive new stock.";
+                if (existingBatch.IsQuarantined)
+                {
+                    foreach (var item in row.SourceItems)
+                        validationErrors[item.ImportItemId] =
+                            "This batch is quarantined and cannot receive new stock.";
+                }
+                else if (row.ExpiryDate.HasValue &&
+                         existingBatch.ExpiryDate.HasValue &&
+                         row.ExpiryDate.Value != existingBatch.ExpiryDate.Value)
+                {
+                    foreach (var item in row.SourceItems)
+                        validationErrors[item.ImportItemId] =
+                            "This batch number already exists with a different expiry date in inventory. Verify the physical pack before saving.";
+                }
             }
         }
 
@@ -1190,7 +1201,10 @@ public sealed class InvoiceCaptureController : Controller
                 if (batchLookup.TryGetValue(key, out var existingBatch))
                 {
                     existingBatch.BatchNumber = row.BatchNumber;
-                    existingBatch.ExpiryDate = row.ExpiryDate;
+                    // A missing date on this invoice must not erase a verified expiry
+                    // already recorded for the same printed batch number.
+                    if (row.ExpiryDate.HasValue)
+                        existingBatch.ExpiryDate = row.ExpiryDate;
                     existingBatch.QuantityOnHand = row.Quantity;
 
                     if (row.PurchaseUnitPrice is > 0m)
@@ -1522,8 +1536,14 @@ public sealed class InvoiceCaptureController : Controller
         if (existingBatch?.IsQuarantined == true)
             return ("needs_review", "This batch is quarantined and cannot receive new stock.", product.ProductId, existingBatch.BatchId);
 
+        if (existingBatch is not null &&
+            hasExpiry &&
+            existingBatch.ExpiryDate.HasValue &&
+            existingBatch.ExpiryDate.Value != item.ExpiryDate!.Value)
+            return ("needs_review", "This batch number already exists with a different expiry date in inventory. Verify the physical pack before saving.", product.ProductId, existingBatch.BatchId);
+
         if (existingBatch is not null)
-            return ("ready", "Matching product and batch number found. Existing on-hand quantity and receipt details will be updated.", product.ProductId, existingBatch.BatchId);
+            return ("ready", "Matching product and batch number found. Existing on-hand quantity and receipt details will be updated. Any previously verified expiry is retained when this invoice does not show one.", product.ProductId, existingBatch.BatchId);
 
         return ("ready", "Existing product found. Previous on-hand stock will be marked sold out and a new stock record will be created.", product.ProductId, null);
     }
