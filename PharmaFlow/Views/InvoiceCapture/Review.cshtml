@@ -98,7 +98,7 @@
             <div class="invoice-review-toolbar">
                 <div>
                     <strong data-i18n="requiredFields">Required fields</strong>
-                    <span data-i18n="requiredFieldsDescription">Product Name, Qty, purchase price and MRP must be correct. Enter batch and expiry details, or confirm each missing detail after checking the physical pack.</span>
+                    <span data-i18n="requiredFieldsDescription">Product Name, Batch No, Expiry Date and Qty must be correct.</span>
                 </div>
                 <button type="button" class="btn btn-outline-secondary" id="invoiceAddRow" data-i18n="addRow">Add row</button>
             </div>
@@ -125,9 +125,6 @@
             <div class="invoice-review-price-note">
                 <strong>Purchase price includes GST.</strong>
                 When the invoice has NETAMT, the app divides NETAMT by billed quantity. Otherwise, it adds CGST + SGST or IGST to the pre-tax RATE. Verify the amount against the invoice before saving.
-            </div>
-            <div class="invoice-tracking-guidance" role="note">
-                Supplier invoices may omit batch or expiry details. Check the physical pack for every row. If it states "Expiry", use the last day of that month; if it says "Use Before", use the day before the first of that month; if it says "XX months from manufacture", calculate the resulting date and enter it. Do not confirm missing expiry when a shelf-life instruction is printed. A PAO open-jar symbol (such as 12M/24M) is not a fixed expiry and is not tracked in this version; do not confirm no expiry on a pack that shows PAO. Confirm a detail is unavailable only when it is genuinely not printed; this does not waive applicable labelling requirements.
             </div>
 
             <div class="invoice-review-table-wrap">
@@ -164,34 +161,15 @@
                                            name="Items[@i].ProductName" value="@item.ProductName" maxlength="200" required />
                                 </td>
                                 <td>
-                                    <div class="invoice-tracking-field">
-                                        <input class="form-control invoice-review-input @(string.IsNullOrWhiteSpace(item.BatchNumber) && !item.BatchNumberNotOnPackConfirmed ? "is-unverified" : "")"
-                                               name="Items[@i].BatchNumber" value="@item.BatchNumber" maxlength="100"
-                                               required="@(!item.BatchNumberNotOnPackConfirmed ? "required" : null)" />
-                                        <label class="invoice-unavailable-confirmation">
-                                            <input type="checkbox"
-                                                   name="Items[@i].BatchNumberNotOnPackConfirmed"
-                                                   value="true"
-                                                   checked="@(item.BatchNumberNotOnPackConfirmed ? "checked" : null)" />
-                                            <span>Checked pack: no batch number</span>
-                                        </label>
-                                    </div>
+                                    <input class="form-control invoice-review-input @(string.IsNullOrWhiteSpace(item.BatchNumber) ? "is-missing" : "")"
+                                           name="Items[@i].BatchNumber" value="@item.BatchNumber" maxlength="100" required />
                                 </td>
                                 <td>
-                                    <div class="invoice-tracking-field">
-                                        <input class="form-control invoice-review-input @(item.ExpiryDate.HasValue || item.ExpiryNotOnPackConfirmed ? "" : "is-unverified")"
-                                               name="Items[@i].ExpiryDate"
-                                               value="@(item.ExpiryDate?.ToString("yyyy-MM-dd"))"
-                                               type="date"
-                                               required="@(!item.ExpiryNotOnPackConfirmed ? "required" : null)" />
-                                        <label class="invoice-unavailable-confirmation">
-                                            <input type="checkbox"
-                                                   name="Items[@i].ExpiryNotOnPackConfirmed"
-                                                   value="true"
-                                                   checked="@(item.ExpiryNotOnPackConfirmed ? "checked" : null)" />
-                                            <span>Checked pack: no expiry, shelf-life or PAO marking</span>
-                                        </label>
-                                    </div>
+                                    <input class="form-control invoice-review-input @(item.ExpiryDate.HasValue ? "" : "is-missing")"
+                                           name="Items[@i].ExpiryDate"
+                                           value="@(item.ExpiryDate?.ToString("yyyy-MM-dd"))"
+                                           type="date"
+                                           required />
                                 </td>
                                 <td>
                                     <input class="form-control invoice-review-input @(item.Quantity is > 0 ? "" : "is-missing")"
@@ -289,8 +267,8 @@
                         <tr>
                             <td>@item.RowNumber</td>
                             <td>@item.ProductName</td>
-                            <td>@(item.BatchNumberNotOnPackConfirmed ? "Not on pack (confirmed)" : string.IsNullOrWhiteSpace(item.BatchNumber) ? "Not recorded" : item.BatchNumber)</td>
-                            <td>@(item.ExpiryNotOnPackConfirmed ? "Not on pack (confirmed)" : item.ExpiryDate?.ToString("dd MMM yyyy") ?? "Not tracked")</td>
+                            <td>@item.BatchNumber</td>
+                            <td>@item.ExpiryDate?.ToString("dd MMM yyyy")</td>
                             <td>@item.Quantity</td>
                             <td>@(item.PurchaseUnitPrice.HasValue ? "₹ " + item.PurchaseUnitPrice.Value.ToString("N2", System.Globalization.CultureInfo.GetCultureInfo("en-IN")) : "—")</td>
                             <td>@(item.Mrp.HasValue ? "₹ " + item.Mrp.Value.ToString("N2", System.Globalization.CultureInfo.GetCultureInfo("en-IN")) : "—")</td>
@@ -313,34 +291,17 @@
         const maxRows = 200;
 
         const updateMissingState = (row) => {
-            const syncTrackingField = (fieldName, confirmationName) => {
-                const input = row.querySelector(`[name$=".${fieldName}"]`);
-                const confirmation = row.querySelector(`[name$=".${confirmationName}"]`);
-                if (!input || !confirmation) return;
-
-                const hasValue = Boolean(input.value.trim());
-                if (hasValue) confirmation.checked = false;
-                input.required = !confirmation.checked;
-                input.classList.remove("is-missing");
-                input.classList.toggle("is-unverified", !hasValue && !confirmation.checked);
-            };
-
-            syncTrackingField("BatchNumber", "BatchNumberNotOnPackConfirmed");
-            syncTrackingField("ExpiryDate", "ExpiryNotOnPackConfirmed");
-
             row.querySelectorAll(".invoice-review-input").forEach(input => {
-                if (input.name.endsWith(".BatchNumber") || input.name.endsWith(".ExpiryDate")) return;
                 const missing = input.required && !input.value.trim();
                 input.classList.toggle("is-missing", missing);
             });
         };
 
         body?.querySelectorAll(".invoice-review-row").forEach(row => {
-            row.querySelectorAll(".invoice-review-input, .invoice-unavailable-confirmation input").forEach(input => {
+            row.querySelectorAll(".invoice-review-input").forEach(input => {
                 input.addEventListener("input", () => updateMissingState(row));
                 input.addEventListener("change", () => updateMissingState(row));
             });
-            updateMissingState(row);
 
             row.querySelector(".invoice-row-remove")?.addEventListener("click", () => {
                 const hidden = row.querySelector(".invoice-removed-input");
@@ -376,24 +337,8 @@
                     <input type="hidden" name="Items[${index}].Confidence" value="0" />
                 </td>
                 <td><input class="form-control invoice-review-input is-missing" name="Items[${index}].ProductName" maxlength="200" required /></td>
-                <td>
-                    <div class="invoice-tracking-field">
-                        <input class="form-control invoice-review-input is-unverified" name="Items[${index}].BatchNumber" maxlength="100" required />
-                        <label class="invoice-unavailable-confirmation">
-                            <input type="checkbox" name="Items[${index}].BatchNumberNotOnPackConfirmed" value="true" />
-                            <span>Checked pack: no batch number</span>
-                        </label>
-                    </div>
-                </td>
-                <td>
-                    <div class="invoice-tracking-field">
-                        <input class="form-control invoice-review-input is-unverified" name="Items[${index}].ExpiryDate" type="date" required />
-                        <label class="invoice-unavailable-confirmation">
-                            <input type="checkbox" name="Items[${index}].ExpiryNotOnPackConfirmed" value="true" />
-                            <span>Checked pack: no expiry, shelf-life or PAO marking</span>
-                        </label>
-                    </div>
-                </td>
+                <td><input class="form-control invoice-review-input is-missing" name="Items[${index}].BatchNumber" maxlength="100" required /></td>
+                <td><input class="form-control invoice-review-input is-missing" name="Items[${index}].ExpiryDate" type="date" required /></td>
                 <td><input class="form-control invoice-review-input is-missing" name="Items[${index}].Quantity" type="number" min="0.01" max="1000000" step="0.01" required /></td>
                 <td><input class="form-control invoice-review-input" name="Items[${index}].PurchaseUnitPrice" type="number" min="0.01" max="999999999" step="0.01" inputmode="decimal" aria-label="Purchase Price" required /></td>
                 <td><input class="form-control invoice-review-input" name="Items[${index}].Mrp" type="number" min="0.01" max="999999999" step="0.01" inputmode="decimal" aria-label="MRP" required /></td>
@@ -401,7 +346,7 @@
                 <td><span class="invoice-validation-badge is-review">New row needs review.</span></td>
                 <td><button type="button" class="invoice-row-remove" title="Remove row" aria-label="Remove row">×</button></td>`;
 
-            row.querySelectorAll(".invoice-review-input, .invoice-unavailable-confirmation input").forEach(input => {
+            row.querySelectorAll(".invoice-review-input").forEach(input => {
                 input.addEventListener("input", () => updateMissingState(row));
                 input.addEventListener("change", () => updateMissingState(row));
             });

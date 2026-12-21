@@ -18,7 +18,7 @@ public sealed class BillDetailsViewModel
 public sealed class BillDetailsLineViewModel
 {
     public string ProductName { get; init; } = string.Empty;
-    public string? BatchNumber { get; init; }
+    public string BatchNumber { get; init; } = string.Empty;
     public decimal Quantity { get; init; }
     public decimal LineTotal { get; init; }
 }

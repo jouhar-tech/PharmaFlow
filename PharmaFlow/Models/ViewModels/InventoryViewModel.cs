@@ -22,11 +22,11 @@ public sealed class InventoryItemViewModel
     public string? GenericName { get; init; }
     public string? BrandName { get; init; }
     public string? Barcode { get; init; }
-    public string? BatchNumber { get; init; }
+    public string BatchNumber { get; init; } = string.Empty;
     public decimal Quantity { get; init; }
     public decimal ReorderLevel { get; init; }
-    public DateOnly? ExpiryDate { get; init; }
-    public int? DaysLeft { get; init; }
+    public DateOnly ExpiryDate { get; init; }
+    public int DaysLeft { get; init; }
     public decimal SellingUnitPrice { get; init; }
     public decimal StockValue { get; init; }
     public bool IsLowStock { get; init; }

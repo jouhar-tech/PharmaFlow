@@ -394,7 +394,7 @@
                         </div>
                         <div class="billing-line-copy">
                             <strong>${escapeHtml(item.productName)}</strong>
-                            <span>Batch ${escapeHtml(item.batchNumber || "Not recorded")} · Exp ${escapeHtml(item.expiryDate || "Not tracked")}</span>
+                            <span>Batch ${escapeHtml(item.batchNumber)} · Exp ${escapeHtml(item.expiryDate)}</span>
                             <small>Rate ${formatMoney(item.unitPrice)} · GST ${Number(item.gstRate || 0).toFixed(2)}%</small>
                         </div>
                         <button type="button" class="billing-line-remove" data-action="remove" aria-label="Remove item">
@@ -547,7 +547,7 @@
                                     ${disabled ? "disabled" : ""}>
                                 <span class="billing-search-result-copy">
                                     <strong>${escapeHtml(product.productName)}</strong>
-                                    <small>Batch ${escapeHtml(batch.batchNumber || "Not recorded")} · Exp ${escapeHtml(batch.expiryDate || "Not tracked")}</small>
+                                    <small>Batch ${escapeHtml(batch.batchNumber)} · Exp ${escapeHtml(batch.expiryDate)}</small>
                                 </span>
                                 <span class="billing-search-result-stock">
                                     <span>Stock</span>

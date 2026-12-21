@@ -110,8 +110,7 @@ public sealed class ExpiryProductsController : Controller
                 batch.IsActive &&
                 !batch.IsQuarantined &&
                 batch.QuantityOnHand > 0 &&
-                batch.ExpiryDate.HasValue &&
-                batch.ExpiryDate.Value <= ninetyDaysFromToday)
+                batch.ExpiryDate <= ninetyDaysFromToday)
             .OrderBy(batch => batch.ExpiryDate)
             .Select(batch => new
             {
@@ -132,9 +131,9 @@ public sealed class ExpiryProductsController : Controller
                 ProductId = row.ProductId,
                 BatchId = row.BatchId,
                 ProductName = row.ProductName,
-                BatchNumber = row.BatchNumber ?? string.Empty,
-                ExpiryDate = row.ExpiryDate!.Value,
-                DaysLeft = row.ExpiryDate.Value.DayNumber - today.DayNumber,
+                BatchNumber = row.BatchNumber,
+                ExpiryDate = row.ExpiryDate,
+                DaysLeft = row.ExpiryDate.DayNumber - today.DayNumber,
                 Quantity = row.Quantity,
                 PurchaseUnitPrice = row.PurchaseUnitPrice,
                 TotalValue = row.Quantity *

@@ -107,7 +107,7 @@ public static class InvoicePdfGenerator
             }
 
             Text(43, rowY, Limit(item.ProductName, 32), 8, true);
-            Text(239, rowY, Limit(item.BatchNumber ?? "—", 14), 7);
+            Text(239, rowY, Limit(item.BatchNumber, 14), 7);
             Text(323, rowY, item.Quantity.ToString("0.##", CultureInfo.InvariantCulture), 8);
             Text(363, rowY, item.UnitPrice.ToString("0.00", IndiaCulture), 7);
             Text(435, rowY, item.GstRate.ToString("0.##", CultureInfo.InvariantCulture) + "%", 7);

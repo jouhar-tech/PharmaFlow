@@ -108,19 +108,21 @@
                     <h2 id="inventoryStockBatchHeading">Stock &amp; Batch</h2>
                     <div class="inventory-details-v2-grid">
                         <label class="inventory-details-v2-field">
-                            <span>Batch Number <small>(may be unprinted)</small></span>
+                            <span>Batch Number</span>
                             <input type="text"
                                    name="batchNumber"
                                    value="@batch.BatchNumber"
                                    maxlength="100"
-                                   autocomplete="off" />
+                                   autocomplete="off"
+                                   required />
                         </label>
 
                         <label class="inventory-details-v2-field">
-                            <span>Expiry / Use Before <small>(may be unprinted)</small></span>
+                            <span>Expiry Date</span>
                             <input type="date"
                                    name="expiryDate"
-                                   value="@(batch.ExpiryDate?.ToString("yyyy-MM-dd") ?? string.Empty)" />
+                                   value="@batch.ExpiryDate.ToString("yyyy-MM-dd")"
+                                   required />
                         </label>
                     </div>
                 </section>

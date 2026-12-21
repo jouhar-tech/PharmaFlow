@@ -219,7 +219,7 @@
                     <div class="billing-generated-item-row">
                         <div class="billing-generated-item-copy">
                             <strong>@item.ProductName</strong>
-                            <span>Batch @(string.IsNullOrWhiteSpace(item.BatchNumber) ? "Not recorded" : item.BatchNumber) · Qty @item.Quantity.ToString("0.##") · GST @item.GstRate.ToString("0.##")%</span>
+                            <span>Batch @item.BatchNumber · Qty @item.Quantity.ToString("0.##") · GST @item.GstRate.ToString("0.##")%</span>
                         </div>
                         <strong>₹@item.LineTotal.ToString("N2", System.Globalization.CultureInfo.GetCultureInfo("en-IN"))</strong>
                     </div>
@@ -305,7 +305,7 @@
                     {
                         <tr>
                             <td class="billing-receipt-product-cell">@item.ProductName</td>
-                            <td class="billing-receipt-batch-cell">@(string.IsNullOrWhiteSpace(item.BatchNumber) ? "Not recorded" : item.BatchNumber)</td>
+                            <td class="billing-receipt-batch-cell">@item.BatchNumber</td>
                             <td class="billing-receipt-qty-cell">@item.Quantity.ToString("0.##")</td>
                             <td class="billing-receipt-amount-cell">₹@item.LineTotal.ToString("N2", System.Globalization.CultureInfo.GetCultureInfo("en-IN"))</td>
                         </tr>

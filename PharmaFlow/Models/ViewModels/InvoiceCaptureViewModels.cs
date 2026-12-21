@@ -24,9 +24,6 @@ public sealed class InvoiceReviewItemViewModel
     public string ProductName { get; set; } = string.Empty;
     public string BatchNumber { get; set; } = string.Empty;
     public DateOnly? ExpiryDate { get; set; }
-    public DateOnly? ManufacturingDate { get; set; }
-    public bool BatchNumberNotOnPackConfirmed { get; set; }
-    public bool ExpiryNotOnPackConfirmed { get; set; }
     public decimal? Quantity { get; set; }
     public decimal? PurchaseUnitPrice { get; set; }
     public decimal? Mrp { get; set; }
@@ -39,8 +36,8 @@ public sealed class InvoiceReviewItemViewModel
     public bool IsValid =>
         !Removed &&
         !string.IsNullOrWhiteSpace(ProductName) &&
-        (!string.IsNullOrWhiteSpace(BatchNumber) || BatchNumberNotOnPackConfirmed) &&
-        (ExpiryDate.HasValue || ExpiryNotOnPackConfirmed) &&
+        !string.IsNullOrWhiteSpace(BatchNumber) &&
+        ExpiryDate.HasValue &&
         Quantity is > 0;
 }
 

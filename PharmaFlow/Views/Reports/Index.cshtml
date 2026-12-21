@@ -140,7 +140,7 @@
                     <td class="reports-print-bill-cell">@row.BillNumber</td>
                     <td class="reports-print-date-cell">@row.DateTime.ToOffset(TimeSpan.FromHours(5.5)).ToString("dd MMM, h:mm tt")</td>
                     <td class="reports-print-product-cell">@row.ProductName</td>
-                    <td class="reports-print-batch-cell">@(string.IsNullOrWhiteSpace(row.BatchNumber) ? "Not recorded" : row.BatchNumber)</td>
+                    <td class="reports-print-batch-cell">@row.BatchNumber</td>
                     <td class="reports-print-qty-cell">@row.Quantity.ToString("0.##")</td>
                     <td class="reports-print-payment-cell">@row.PaymentMode</td>
                     <td class="reports-print-amount-cell">₹@row.TotalAmount.ToString("N2", System.Globalization.CultureInfo.GetCultureInfo("en-IN"))</td>
