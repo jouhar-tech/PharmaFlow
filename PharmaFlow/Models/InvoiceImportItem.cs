@@ -9,6 +9,7 @@ public sealed class InvoiceImportItem
     public string ProductName { get; set; } = string.Empty;
     public string BatchNumber { get; set; } = string.Empty;
     public DateOnly? ExpiryDate { get; set; }
+    public DateOnly? ManufacturingDate { get; set; }
     public bool BatchNumberNotOnPackConfirmed { get; set; }
     public bool ExpiryNotOnPackConfirmed { get; set; }
     public decimal? Quantity { get; set; }
