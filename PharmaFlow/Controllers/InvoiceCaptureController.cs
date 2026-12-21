@@ -1642,7 +1642,7 @@ public sealed class InvoiceCaptureController : Controller
         if (string.IsNullOrWhiteSpace(value))
             return null;
 
-        var normalized = Regex.Replace(value.Trim(), @"\\s+", " ");
+        var normalized = Regex.Replace(value.Trim(), @"\s+", " ");
         return normalized.Length <= maxLength
             ? normalized
             : normalized[..maxLength].Trim();
