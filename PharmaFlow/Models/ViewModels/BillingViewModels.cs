@@ -12,7 +12,7 @@ public sealed class BillingSearchResultViewModel
 public sealed class BillingBatchViewModel
 {
     public long BatchId { get; init; }
-    public string BatchNumber { get; init; } = string.Empty;
+    public string? BatchNumber { get; init; };
     public DateOnly ExpiryDate { get; init; }
     public decimal QuantityOnHand { get; init; }
     public decimal SellingUnitPrice { get; init; }
