@@ -1231,7 +1231,7 @@ public sealed class InvoiceCaptureController : Controller
 
             foreach (var row in aggregateRows)
             {
-                var key = BatchKey(row.Product.ProductId, row.BatchNumber, row.ExpiryDate);
+                var key = BatchKey(row.Product.ProductId, row.BatchNumber, row.ManufacturingDate, row.ExpiryDate);
 
                 if (batchLookup.TryGetValue(key, out var existingBatch))
                 {
@@ -1694,13 +1694,28 @@ public sealed class InvoiceCaptureController : Controller
         return System.Text.RegularExpressions.Regex.Replace(text, @"\s+", " ");
     }
 
-    private static string BatchKey(long productId, string? batchNumber, DateOnly? expiryDate)
+    private static string BatchKey(
+        long productId,
+        string? batchNumber,
+        DateOnly? manufacturingDate,
+        DateOnly? expiryDate)
     {
         if (!string.IsNullOrWhiteSpace(batchNumber))
             return $"{productId}|BATCH|{NormalizeKey(batchNumber)}";
 
-        var expiryKey = expiryDate?.ToString("yyyyMMdd", CultureInfo.InvariantCulture) ?? "NO-EXPIRY";
-        return $"{productId}|NO-BATCH|{expiryKey}";
+        if (manufacturingDate.HasValue)
+        {
+            var manufacturingKey = manufacturingDate.Value.ToString("yyyyMMdd", CultureInfo.InvariantCulture);
+            return $"{productId}|NO-BATCH|MFG|{manufacturingKey}";
+        }
+
+        if (expiryDate.HasValue)
+        {
+            var expiryKey = expiryDate.Value.ToString("yyyyMMdd", CultureInfo.InvariantCulture);
+            return $"{productId}|NO-BATCH|EXP|{expiryKey}";
+        }
+
+        return $"{productId}|NO-BATCH|UNTRACKED";
     }
 
     private async Task CleanupExpiredDraftsAsync(
@@ -1750,6 +1765,7 @@ public sealed class InvoiceCaptureController : Controller
         InvoiceReviewItemViewModel FirstItem,
         Product Product,
         string? BatchNumber,
+        DateOnly? ManufacturingDate,
         DateOnly? ExpiryDate,
         decimal Quantity,
         decimal? PurchaseUnitPrice,
