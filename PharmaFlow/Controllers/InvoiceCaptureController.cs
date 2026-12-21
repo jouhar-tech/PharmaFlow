@@ -1053,12 +1053,12 @@ public sealed class InvoiceCaptureController : Controller
                      requestedBatchKeys.Contains(batch.BatchNumber.Trim().ToUpper())))
                 .ToListAsync(cancellationToken);
 
-        // A printed batch number identifies a batch. When no batch number exists,
-        // use the expiry date as a secondary key; if both are absent, keep one
-        // explicitly untracked stock bucket per product.
+        // A printed batch number is the strongest stock identity. When no batch
+        // number is printed, use manufacturing date (e.g. soap labels), then expiry,
+        // and only then a single explicitly untracked bucket for the product.
         var batchLookup = existingStockBatches
             .OrderByDescending(batch => batch.UpdatedAt)
-            .GroupBy(batch => BatchKey(batch.ProductId, batch.BatchNumber, batch.ExpiryDate))
+            .GroupBy(batch => BatchKey(batch.ProductId, batch.BatchNumber, batch.ManufacturingDate, batch.ExpiryDate))
             .ToDictionary(group => group.Key, group => group.First(), StringComparer.OrdinalIgnoreCase);
 
         var aggregateRows = new List<AggregatedStockRow>();
@@ -1070,8 +1070,15 @@ public sealed class InvoiceCaptureController : Controller
                              ? product.ProductId.ToString(CultureInfo.InvariantCulture)
                              : "new:" + NormalizeKey(product.ProductName);
                          var batchKey = NormalizeNullableText(item.BatchNumber, 100);
-                         var expiryKey = item.ExpiryDate?.ToString("yyyyMMdd", CultureInfo.InvariantCulture) ?? "NO-EXPIRY";
-                         return $"{productIdentity}\\u001F{(batchKey is null ? "NO-BATCH" : NormalizeKey(batchKey))}\\u001F{expiryKey}";
+                         var fallbackKey = item.ManufacturingDate.HasValue
+                             ? "MFG:" + item.ManufacturingDate.Value.ToString("yyyyMMdd", CultureInfo.InvariantCulture)
+                             : item.ExpiryDate.HasValue
+                                 ? "EXP:" + item.ExpiryDate.Value.ToString("yyyyMMdd", CultureInfo.InvariantCulture)
+                                 : "UNTRACKED";
+                         var stockIdentity = batchKey is null
+                             ? "NO-BATCH|" + fallbackKey
+                             : "BATCH|" + NormalizeKey(batchKey);
+                         return $"{productIdentity}\\u001F{stockIdentity}";
                      },
                      StringComparer.OrdinalIgnoreCase))
         {
@@ -1089,6 +1096,7 @@ public sealed class InvoiceCaptureController : Controller
                 first,
                 product,
                 NormalizeNullableText(first.BatchNumber, 100),
+                first.ManufacturingDate,
                 first.ExpiryDate,
                 quantity,
                 purchaseUnitPrice,
@@ -1102,12 +1110,28 @@ public sealed class InvoiceCaptureController : Controller
                          row => $"{(row.Product.ProductId > 0 ? row.Product.ProductId.ToString(CultureInfo.InvariantCulture) : "new:" + NormalizeKey(row.Product.ProductName))}\\u001F{NormalizeKey(row.BatchNumber)}",
                          StringComparer.OrdinalIgnoreCase))
         {
-            if (sameBatchRows.Select(row => row.ExpiryDate).Distinct().Count() > 1)
+            if (sameBatchRows.Select(row => row.ExpiryDate).Where(date => date.HasValue).Distinct().Count() > 1 ||
+                sameBatchRows.Select(row => row.ManufacturingDate).Where(date => date.HasValue).Distinct().Count() > 1)
             {
                 foreach (var row in sameBatchRows)
                 foreach (var item in row.SourceItems)
                     validationErrors[item.ImportItemId] =
-                        "The same batch number has more than one expiry date in this invoice. Correct the expiry before saving.";
+                        "The same batch number has conflicting manufacturing or expiry dates in this invoice. Correct the dates before saving.";
+            }
+        }
+
+        foreach (var sameManufacturingRows in aggregateRows
+                     .Where(row => string.IsNullOrWhiteSpace(row.BatchNumber) && row.ManufacturingDate.HasValue)
+                     .GroupBy(
+                         row => $"{(row.Product.ProductId > 0 ? row.Product.ProductId.ToString(CultureInfo.InvariantCulture) : "new:" + NormalizeKey(row.Product.ProductName))}\\u001FMFG:{row.ManufacturingDate!.Value:yyyyMMdd}",
+                         StringComparer.OrdinalIgnoreCase))
+        {
+            if (sameManufacturingRows.Select(row => row.ExpiryDate).Where(date => date.HasValue).Distinct().Count() > 1)
+            {
+                foreach (var row in sameManufacturingRows)
+                foreach (var item in row.SourceItems)
+                    validationErrors[item.ImportItemId] =
+                        "The same product and manufacturing date have conflicting expiry dates in this invoice. Verify the packaging before saving.";
             }
         }
 
@@ -1133,7 +1157,7 @@ public sealed class InvoiceCaptureController : Controller
             if (row.Product.ProductId <= 0)
                 continue;
 
-            var key = BatchKey(row.Product.ProductId, row.BatchNumber, row.ExpiryDate);
+            var key = BatchKey(row.Product.ProductId, row.BatchNumber, row.ManufacturingDate, row.ExpiryDate);
             if (batchLookup.TryGetValue(key, out var existingBatch))
             {
                 if (existingBatch.IsQuarantined)
@@ -1280,7 +1304,7 @@ public sealed class InvoiceCaptureController : Controller
                 }
 
                 var product = rowProducts[item];
-                var batch = newBatchLookup[BatchKey(product.ProductId, NormalizeNullableText(item.BatchNumber, 100), item.ExpiryDate)];
+                var batch = newBatchLookup[BatchKey(product.ProductId, NormalizeNullableText(item.BatchNumber, 100), item.ManufacturingDate, item.ExpiryDate)];
 
                 InvoiceImportItem entity;
                 if (item.ImportItemId > 0 && importItemsById.TryGetValue(item.ImportItemId, out var existingItem))
