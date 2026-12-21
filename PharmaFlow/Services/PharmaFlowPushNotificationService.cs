@@ -205,7 +205,7 @@ public sealed class PharmaFlowPushNotificationService : IPharmaFlowPushNotificat
             .Select(g => new
             {
                 ExpiringCount = g.Sum(b =>
-                    b.ExpiryDate >= localDate && b.ExpiryDate <= expiryCutoff ? 1 : 0),
+                    b.ExpiryDate.HasValue && b.ExpiryDate.Value >= localDate && b.ExpiryDate.Value <= expiryCutoff ? 1 : 0),
                 ExpiringValue = g.Sum(b =>
                     b.ExpiryDate >= localDate && b.ExpiryDate <= expiryCutoff
                         ? b.QuantityOnHand * b.PurchaseUnitPrice
@@ -285,7 +285,7 @@ public sealed class PharmaFlowPushNotificationService : IPharmaFlowPushNotificat
         // Cost basis follows the dashboard's expiry-risk calculation. Fall back
         // to selling price only when a batch has no positive purchase price.
         var expiringValue = await usableBatches
-            .Where(batch => batch.ExpiryDate >= today && batch.ExpiryDate <= expiryCutoff)
+            .Where(batch => batch.ExpiryDate.HasValue && batch.ExpiryDate.Value >= today && batch.ExpiryDate.Value <= expiryCutoff)
             .SumAsync(batch => (decimal?)(
                 batch.QuantityOnHand *
                 (batch.PurchaseUnitPrice > 0m
