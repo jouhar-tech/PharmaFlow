@@ -292,6 +292,7 @@ public sealed class InvoiceCaptureController : Controller
                 var hasProduct = !string.IsNullOrWhiteSpace(item.ProductName);
                 var hasBatch = !string.IsNullOrWhiteSpace(item.BatchNumber);
                 var hasExpiry = TryParseVisionExpiry(item.ExpiryDateText, out var expiry);
+                var hasManufacturingDate = TryParseVisionExpiry(item.ManufacturingDateText, out var manufacturingDate);
                 var hasQuantity = item.Quantity > 0m;
                 var hasPurchasePrice = item.PurchaseUnitPrice > 0m;
                 var hasMrp = item.Mrp > 0m;
@@ -312,6 +313,7 @@ public sealed class InvoiceCaptureController : Controller
                     ProductName = item.ProductName,
                     BatchNumber = item.BatchNumber,
                     ExpiryDate = hasExpiry ? expiry : null,
+                    ManufacturingDate = hasManufacturingDate ? manufacturingDate : null,
                     Quantity = hasQuantity ? item.Quantity : null,
                     PurchaseUnitPrice = hasPurchasePrice
                         ? Math.Round(Math.Min(item.PurchaseUnitPrice, 999_999_999m), 2, MidpointRounding.AwayFromZero)
@@ -530,6 +532,7 @@ public sealed class InvoiceCaptureController : Controller
             {
                 item.ProductName,
                 item.BatchNumber,
+                item.ManufacturingDateText,
                 item.ExpiryDateText,
                 item.Quantity > 0m
                     ? $"Qty={item.Quantity.ToString(CultureInfo.InvariantCulture)}"
@@ -1300,6 +1303,7 @@ public sealed class InvoiceCaptureController : Controller
                 entity.ProductName = item.ProductName.Trim();
                 entity.BatchNumber = NormalizeNullableText(item.BatchNumber, 100) ?? string.Empty;
                 entity.ExpiryDate = item.ExpiryDate;
+                entity.ManufacturingDate = item.ManufacturingDate;
                 entity.BatchNumberNotOnPackConfirmed = item.BatchNumberNotOnPackConfirmed;
                 entity.ExpiryNotOnPackConfirmed = item.ExpiryNotOnPackConfirmed;
                 entity.Quantity = item.Quantity;
@@ -1407,6 +1411,7 @@ public sealed class InvoiceCaptureController : Controller
                     ProductName = item.ProductName,
                     BatchNumber = item.BatchNumber,
                     ExpiryDate = item.ExpiryDate,
+                    ManufacturingDate = item.ManufacturingDate,
                     BatchNumberNotOnPackConfirmed = item.BatchNumberNotOnPackConfirmed,
                     ExpiryNotOnPackConfirmed = item.ExpiryNotOnPackConfirmed,
                     Quantity = item.Quantity,
