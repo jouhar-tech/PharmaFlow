@@ -94,9 +94,9 @@ public class ApplicationDbContext : DbContext, IDataProtectionKeyContext
             entity.HasKey(b => b.BatchId);
             entity.Property(b => b.BatchId).HasColumnName("batch_id");
             entity.Property(b => b.ProductId).HasColumnName("product_id");
-            entity.Property(b => b.BatchNumber).HasColumnName("batch_number");
+            entity.Property(b => b.BatchNumber).HasColumnName("batch_number").IsRequired(false);
             entity.Property(b => b.ManufacturingDate).HasColumnName("manufacturing_date");
-            entity.Property(b => b.ExpiryDate).HasColumnName("expiry_date");
+            entity.Property(b => b.ExpiryDate).HasColumnName("expiry_date").IsRequired(false);
             entity.Property(b => b.QuantityOnHand).HasColumnName("quantity_on_hand");
             entity.Property(b => b.PurchaseUnitPrice).HasColumnName("purchase_unit_price");
             entity.Property(b => b.SellingUnitPrice).HasColumnName("selling_unit_price");
@@ -151,6 +151,8 @@ public class ApplicationDbContext : DbContext, IDataProtectionKeyContext
             entity.Property(item => item.ProductName).HasColumnName("product_name");
             entity.Property(item => item.BatchNumber).HasColumnName("batch_number");
             entity.Property(item => item.ExpiryDate).HasColumnName("expiry_date");
+            entity.Property(item => item.BatchNumberNotOnPackConfirmed).HasColumnName("batch_number_not_on_pack_confirmed");
+            entity.Property(item => item.ExpiryNotOnPackConfirmed).HasColumnName("expiry_not_on_pack_confirmed");
             entity.Property(item => item.Quantity).HasColumnName("quantity");
             entity.Property(item => item.PurchaseUnitPrice).HasColumnName("purchase_unit_price").HasPrecision(14, 2);
             entity.Property(item => item.Mrp).HasColumnName("mrp").HasPrecision(14, 2);
