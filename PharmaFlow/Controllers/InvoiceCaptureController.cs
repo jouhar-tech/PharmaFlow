@@ -932,7 +932,7 @@ public sealed class InvoiceCaptureController : Controller
                 .Include(batch => batch.Product)
                 .Where(batch =>
                     batch.Product.ProfileId == profileId &&
-                    requestedBatchKeys.Contains(batch.BatchNumber.Trim().ToUpper()))
+                    batch.BatchNumber != null && requestedBatchKeys.Contains(batch.BatchNumber.Trim().ToUpper()))
                 .ToListAsync(cancellationToken);
 
         var batchesByNumber = existingBatches
@@ -1041,10 +1041,21 @@ public sealed class InvoiceCaptureController : Controller
             .Distinct()
             .ToList();
 
-        var batchLookup = existingBatches
-            .Where(batch => existingProductIds.Contains(batch.ProductId))
+        var existingStockBatches = existingProductIds.Count == 0
+            ? new List<ProductBatch>()
+            : await _dbContext.ProductBatches
+                .Where(batch =>
+                    existingProductIds.Contains(batch.ProductId) &&
+                    (batch.BatchNumber == null ||
+                     requestedBatchKeys.Contains(batch.BatchNumber.Trim().ToUpper())))
+                .ToListAsync(cancellationToken);
+
+        // A printed batch number identifies a batch. When no batch number exists,
+        // use the expiry date as a secondary key; if both are absent, keep one
+        // explicitly untracked stock bucket per product.
+        var batchLookup = existingStockBatches
             .OrderByDescending(batch => batch.UpdatedAt)
-            .GroupBy(batch => BatchKey(batch.ProductId, batch.BatchNumber))
+            .GroupBy(batch => BatchKey(batch.ProductId, batch.BatchNumber, batch.ExpiryDate))
             .ToDictionary(group => group.Key, group => group.First(), StringComparer.OrdinalIgnoreCase);
 
         var aggregateRows = new List<AggregatedStockRow>();
@@ -1055,7 +1066,9 @@ public sealed class InvoiceCaptureController : Controller
                          var productIdentity = product.ProductId > 0
                              ? product.ProductId.ToString(CultureInfo.InvariantCulture)
                              : "new:" + NormalizeKey(product.ProductName);
-                         return $"{productIdentity}\u001F{NormalizeKey(item.BatchNumber)}\u001F{item.ExpiryDate!.Value.ToString("yyyyMMdd", CultureInfo.InvariantCulture)}";
+                         var batchKey = NormalizeNullableText(item.BatchNumber, 100);
+                         var expiryKey = item.ExpiryDate?.ToString("yyyyMMdd", CultureInfo.InvariantCulture) ?? "NO-EXPIRY";
+                         return $"{productIdentity}\\u001F{(batchKey is null ? "NO-BATCH" : NormalizeKey(batchKey))}\\u001F{expiryKey}";
                      },
                      StringComparer.OrdinalIgnoreCase))
         {
@@ -1072,17 +1085,19 @@ public sealed class InvoiceCaptureController : Controller
             aggregateRows.Add(new AggregatedStockRow(
                 first,
                 product,
-                first.BatchNumber.Trim(),
-                first.ExpiryDate!.Value,
+                NormalizeNullableText(first.BatchNumber, 100),
+                first.ExpiryDate,
                 quantity,
                 purchaseUnitPrice,
                 mrp,
                 rows));
         }
 
-        foreach (var sameBatchRows in aggregateRows.GroupBy(
-                     row => $"{(row.Product.ProductId > 0 ? row.Product.ProductId.ToString(CultureInfo.InvariantCulture) : "new:" + NormalizeKey(row.Product.ProductName))}\\u001F{NormalizeKey(row.BatchNumber)}",
-                     StringComparer.OrdinalIgnoreCase))
+        foreach (var sameBatchRows in aggregateRows
+                     .Where(row => !string.IsNullOrWhiteSpace(row.BatchNumber))
+                     .GroupBy(
+                         row => $"{(row.Product.ProductId > 0 ? row.Product.ProductId.ToString(CultureInfo.InvariantCulture) : "new:" + NormalizeKey(row.Product.ProductName))}\\u001F{NormalizeKey(row.BatchNumber)}",
+                         StringComparer.OrdinalIgnoreCase))
         {
             if (sameBatchRows.Select(row => row.ExpiryDate).Distinct().Count() > 1)
             {
@@ -1115,7 +1130,7 @@ public sealed class InvoiceCaptureController : Controller
             if (row.Product.ProductId <= 0)
                 continue;
 
-            var key = BatchKey(row.Product.ProductId, row.BatchNumber);
+            var key = BatchKey(row.Product.ProductId, row.BatchNumber, row.ExpiryDate);
             if (batchLookup.TryGetValue(key, out var existingBatch) && existingBatch.IsQuarantined)
             {
                 foreach (var item in row.SourceItems)
@@ -1248,7 +1263,7 @@ public sealed class InvoiceCaptureController : Controller
                 }
 
                 var product = rowProducts[item];
-                var batch = newBatchLookup[BatchKey(product.ProductId, item.BatchNumber, item.ExpiryDate!.Value)];
+                var batch = newBatchLookup[BatchKey(product.ProductId, NormalizeNullableText(item.BatchNumber, 100), item.ExpiryDate)];
 
                 InvoiceImportItem entity;
                 if (item.ImportItemId > 0 && importItemsById.TryGetValue(item.ImportItemId, out var existingItem))
@@ -1269,8 +1284,10 @@ public sealed class InvoiceCaptureController : Controller
                     ? null
                     : entity.RawLine;
                 entity.ProductName = item.ProductName.Trim();
-                entity.BatchNumber = item.BatchNumber.Trim();
+                entity.BatchNumber = NormalizeNullableText(item.BatchNumber, 100) ?? string.Empty;
                 entity.ExpiryDate = item.ExpiryDate;
+                entity.BatchNumberNotOnPackConfirmed = item.BatchNumberNotOnPackConfirmed;
+                entity.ExpiryNotOnPackConfirmed = item.ExpiryNotOnPackConfirmed;
                 entity.Quantity = item.Quantity;
                 entity.PurchaseUnitPrice = item.PurchaseUnitPrice is > 0m
                     ? decimal.Round(Math.Min(item.PurchaseUnitPrice.Value, 999_999_999m), 2, MidpointRounding.AwayFromZero)
@@ -1375,6 +1392,8 @@ public sealed class InvoiceCaptureController : Controller
                     ProductName = item.ProductName,
                     BatchNumber = item.BatchNumber,
                     ExpiryDate = item.ExpiryDate,
+                    BatchNumberNotOnPackConfirmed = item.BatchNumberNotOnPackConfirmed,
+                    ExpiryNotOnPackConfirmed = item.ExpiryNotOnPackConfirmed,
                     Quantity = item.Quantity,
                     PurchaseUnitPrice = item.PurchaseUnitPrice,
                     Confidence = item.Confidence,
