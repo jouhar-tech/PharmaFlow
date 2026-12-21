@@ -13,7 +13,7 @@ public sealed class BillingBatchViewModel
 {
     public long BatchId { get; init; }
     public string? BatchNumber { get; init; };
-    public DateOnly ExpiryDate { get; init; }
+    public DateOnly? ExpiryDate { get; init; }
     public decimal QuantityOnHand { get; init; }
     public decimal SellingUnitPrice { get; init; }
     public decimal Mrp { get; init; }
