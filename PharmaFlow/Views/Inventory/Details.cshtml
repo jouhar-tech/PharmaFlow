@@ -113,16 +113,14 @@
                                    name="batchNumber"
                                    value="@batch.BatchNumber"
                                    maxlength="100"
-                                   autocomplete="off"
-                                   required />
+                                   autocomplete="off" />
                         </label>
 
                         <label class="inventory-details-v2-field">
                             <span>Expiry Date</span>
                             <input type="date"
                                    name="expiryDate"
-                                   value="@batch.ExpiryDate.ToString("yyyy-MM-dd")"
-                                   required />
+                                   value="@(batch.ExpiryDate?.ToString("yyyy-MM-dd") ?? string.Empty)" />
                         </label>
                     </div>
                 </section>
