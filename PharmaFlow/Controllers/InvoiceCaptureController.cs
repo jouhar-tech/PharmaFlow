@@ -1185,7 +1185,7 @@ public sealed class InvoiceCaptureController : Controller
 
             foreach (var row in aggregateRows)
             {
-                var key = BatchKey(row.Product.ProductId, row.BatchNumber);
+                var key = BatchKey(row.Product.ProductId, row.BatchNumber, row.ExpiryDate);
 
                 if (batchLookup.TryGetValue(key, out var existingBatch))
                 {
@@ -1617,10 +1617,10 @@ public sealed class InvoiceCaptureController : Controller
     private static string BatchKey(long productId, string? batchNumber, DateOnly? expiryDate)
     {
         if (!string.IsNullOrWhiteSpace(batchNumber))
-            return $"{productId}\\u001FBATCH:{NormalizeKey(batchNumber)}";
+            return $"{productId}|BATCH|{NormalizeKey(batchNumber)}";
 
         var expiryKey = expiryDate?.ToString("yyyyMMdd", CultureInfo.InvariantCulture) ?? "NO-EXPIRY";
-        return $"{productId}\\u001FNO-BATCH:{expiryKey}";
+        return $"{productId}|NO-BATCH|{expiryKey}";
     }
 
     private async Task CleanupExpiredDraftsAsync(
