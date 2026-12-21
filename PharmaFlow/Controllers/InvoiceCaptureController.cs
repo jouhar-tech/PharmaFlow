@@ -1166,13 +1166,21 @@ public sealed class InvoiceCaptureController : Controller
                         validationErrors[item.ImportItemId] =
                             "This batch is quarantined and cannot receive new stock.";
                 }
+                else if (row.ManufacturingDate.HasValue &&
+                         existingBatch.ManufacturingDate.HasValue &&
+                         row.ManufacturingDate.Value != existingBatch.ManufacturingDate.Value)
+                {
+                    foreach (var item in row.SourceItems)
+                        validationErrors[item.ImportItemId] =
+                            "This stock identity already exists with a different manufacturing date. Verify the product label before saving.";
+                }
                 else if (row.ExpiryDate.HasValue &&
                          existingBatch.ExpiryDate.HasValue &&
                          row.ExpiryDate.Value != existingBatch.ExpiryDate.Value)
                 {
                     foreach (var item in row.SourceItems)
                         validationErrors[item.ImportItemId] =
-                            "This batch number already exists with a different expiry date in inventory. Verify the physical pack before saving.";
+                            "This stock identity already exists with a different expiry date. Verify the physical pack before saving.";
                 }
             }
         }
@@ -1228,8 +1236,10 @@ public sealed class InvoiceCaptureController : Controller
                 if (batchLookup.TryGetValue(key, out var existingBatch))
                 {
                     existingBatch.BatchNumber = row.BatchNumber;
-                    // A missing date on this invoice must not erase a verified expiry
-                    // already recorded for the same printed batch number.
+                    // Missing dates on the current invoice must not erase verified
+                    // manufacturing/expiry dates already recorded for this stock identity.
+                    if (row.ManufacturingDate.HasValue)
+                        existingBatch.ManufacturingDate = row.ManufacturingDate;
                     if (row.ExpiryDate.HasValue)
                         existingBatch.ExpiryDate = row.ExpiryDate;
                     existingBatch.QuantityOnHand = row.Quantity;
@@ -1260,6 +1270,7 @@ public sealed class InvoiceCaptureController : Controller
                     {
                         ProductId = row.Product.ProductId,
                         BatchNumber = row.BatchNumber,
+                        ManufacturingDate = row.ManufacturingDate,
                         ExpiryDate = row.ExpiryDate,
                         QuantityOnHand = row.Quantity,
                         PurchaseUnitPrice = row.PurchaseUnitPrice is > 0m
