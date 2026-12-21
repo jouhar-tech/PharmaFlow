@@ -1420,6 +1420,19 @@ public sealed class InvoiceCaptureController : Controller
             return ("needs_review", item.ValidationMessage ?? "Complete the required fields.", null, null);
         }
 
+        if (item.PurchaseUnitPrice is not > 0m)
+        {
+            return ("needs_review",
+                "Final tax-inclusive purchase price could not be calculated. Verify NETAMT or enter the price after applying GST.",
+                null,
+                null);
+        }
+
+        if (item.Mrp is not > 0m)
+        {
+            return ("needs_review", "MRP could not be read confidently. Enter the invoice MRP.", null, null);
+        }
+
         var productKey = NormalizeKey(item.ProductName);
         var batchKey = NormalizeKey(item.BatchNumber);
         var nameMatches = productMap.TryGetValue(productKey, out var namedProducts)
