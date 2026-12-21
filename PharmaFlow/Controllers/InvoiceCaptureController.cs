@@ -1637,6 +1637,17 @@ public sealed class InvoiceCaptureController : Controller
         }
     }
 
+    private static string? NormalizeNullableText(string? value, int maxLength)
+    {
+        if (string.IsNullOrWhiteSpace(value))
+            return null;
+
+        var normalized = Regex.Replace(value.Trim(), @"\\s+", " ");
+        return normalized.Length <= maxLength
+            ? normalized
+            : normalized[..maxLength].Trim();
+    }
+
     private static string NormalizeKey(string? value)
     {
         var text = value?.Trim().ToUpperInvariant() ?? string.Empty;
