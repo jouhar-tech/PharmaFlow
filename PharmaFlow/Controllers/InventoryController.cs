@@ -887,7 +887,7 @@ public sealed class InventoryController : Controller
         long productId,
         long batchId,
         string? batchNumber,
-        DateOnly expiryDate,
+        DateOnly? expiryDate,
         DateOnly? manufacturingDate,
         decimal quantityOnHand,
         decimal purchaseUnitPrice,
@@ -911,11 +911,13 @@ public sealed class InventoryController : Controller
         if (batch is null)
             return NotFound();
 
-        var normalizedBatch = NormalizeText(batchNumber, 100);
-        if (normalizedBatch is null)
-            return BadRequest(new { message = "Batch number is required." });
+        var normalizedBatch = NormalizeNullableText(batchNumber, 100);
 
-        if (manufacturingDate.HasValue && manufacturingDate.Value > expiryDate)
+        if (expiryDate.HasValue && expiryDate.Value < GetIndiaToday())
+            return BadRequest(new { message = "Expiry date cannot be earlier than today." });
+
+        if (manufacturingDate.HasValue && expiryDate.HasValue &&
+            manufacturingDate.Value > expiryDate.Value)
             return BadRequest(new { message = "Manufacturing date cannot be later than expiry date." });
 
         if (quantityOnHand < 0m || quantityOnHand > 999_999_999m)
@@ -925,14 +927,16 @@ public sealed class InventoryController : Controller
             sellingUnitPrice < 0m || sellingUnitPrice > 999_999_999m)
             return BadRequest(new { message = "Price is invalid." });
 
-        var duplicateBatch = await _dbContext.ProductBatches
-            .AsNoTracking()
-            .AnyAsync(
-                b => b.ProductId == productId &&
-                     b.BatchId != batchId &&
-                     b.BatchNumber != null &&
-                     b.BatchNumber.ToLower() == normalizedBatch.ToLower(),
-                cancellationToken);
+        var duplicateBatch = normalizedBatch is null
+            ? false
+            : await _dbContext.ProductBatches
+                .AsNoTracking()
+                .AnyAsync(
+                    b => b.ProductId == productId &&
+                         b.BatchId != batchId &&
+                         b.BatchNumber != null &&
+                         b.BatchNumber.ToLower() == normalizedBatch.ToLower(),
+                    cancellationToken);
 
         if (duplicateBatch)
             return BadRequest(new { message = "Another batch with this batch number already exists for this product." });
