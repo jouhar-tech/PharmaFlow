@@ -16,6 +16,7 @@ namespace PharmaFlow.Controllers;
 public sealed class InvoiceCaptureController : Controller
 {
     private const int MaxParsedItems = 200;
+    private const int MaxInvoicePages = 20;
 
     private readonly ApplicationDbContext _dbContext;
     private readonly ILogger<InvoiceCaptureController> _logger;
@@ -363,27 +364,42 @@ public sealed class InvoiceCaptureController : Controller
                 ? "pdf"
                 : (sourceType?.Trim().ToLowerInvariant() == "camera" ? "camera" : "upload");
 
-            var import = new InvoiceImport
+            var isNewImport = existingImport is null;
+            var import = existingImport ?? new InvoiceImport
             {
                 ProfileId = profileId,
                 OriginalFileName = safeFileName,
                 SourceType = normalizedSource,
                 RawOcrText = null,
-                DistributorName = CleanMetadata(visionResult.DistributorName, 200),
+                DistributorName = detectedDistributorName,
                 InvoiceNumber = detectedInvoiceNumber,
-                InvoiceDate = TryParseInvoiceDate(visionResult.InvoiceDateText, out var invoiceDate)
-                    ? invoiceDate
-                    : null,
+                InvoiceDate = detectedInvoiceDate,
                 TotalAmount = visionResult.TotalAmount > 0m
                     ? Math.Round(Math.Min(visionResult.TotalAmount, 999_999_999_999m), 2)
                     : null,
-                OcrConfidence = items.Count == 0 ? 0m : items.Average(item => item.Confidence),
+                OcrConfidence = 0m,
                 Status = "draft",
                 CreatedAt = now,
                 UpdatedAt = now
             };
 
-            foreach (var item in items.Take(MaxParsedItems))
+            if (isNewImport)
+                _dbContext.InvoiceImports.Add(import);
+
+            var previousItemCount = import.Items.Count;
+            if (previousItemCount + items.Count > MaxParsedItems)
+            {
+                return BadRequest(new
+                {
+                    message = $"An invoice can contain up to {MaxParsedItems} product rows across all pages. This page would exceed that limit."
+                });
+            }
+
+            var nextRowNumber = previousItemCount == 0
+                ? 1
+                : import.Items.Max(item => item.RowNumber) + 1;
+            var newItems = new List<InvoiceImportItem>();
+            var incomingConfidenceTotal = 0m;            foreach (var item in items.Take(MaxParsedItems))
             {
                 var hasProduct = !string.IsNullOrWhiteSpace(item.ProductName);
                 var hasBatch = !string.IsNullOrWhiteSpace(item.BatchNumber);
@@ -401,9 +417,9 @@ public sealed class InvoiceCaptureController : Controller
                         ? "MRP could not be read confidently. Enter the invoice MRP before saving."
                         : $"Purchase price calculated including GST ({item.PurchasePriceBasis}). Verify the row before saving stock.";
 
-                import.Items.Add(new InvoiceImportItem
+                var invoiceItem = new InvoiceImportItem
                 {
-                    RowNumber = item.RowNumber,
+                    RowNumber = nextRowNumber++,
                     RawLine = BuildVisionRawLine(item),
                     ProductName = item.ProductName,
                     BatchNumber = item.BatchNumber,
@@ -418,21 +434,42 @@ public sealed class InvoiceCaptureController : Controller
                     ValidationMessage = validationMessage,
                     CreatedAt = now,
                     UpdatedAt = now
-                });
+                };
+
+                import.Items.Add(invoiceItem);
+                newItems.Add(invoiceItem);
+                incomingConfidenceTotal += invoiceItem.Confidence;
             }
 
-            if (import.Items.Count == 0)
+            if (newItems.Count == 0)
                 return BadRequest(new { message = "The AI returned no usable invoice rows." });
 
-            _dbContext.InvoiceImports.Add(import);
+            var totalItemCount = previousItemCount + newItems.Count;
+            import.OcrConfidence = totalItemCount == 0
+                ? 0m
+                : ((import.OcrConfidence * previousItemCount) + incomingConfidenceTotal) / totalItemCount;
+
+            var pageNumber = import.Pages.Count > 0
+                ? import.Pages.Max(page => page.PageNumber) + 1
+                : (!string.IsNullOrWhiteSpace(import.StoragePath) ? 2 : 1);
+
             var databaseInsertStopwatch = Stopwatch.StartNew();
             await _dbContext.SaveChangesAsync(cancellationToken);
             databaseInsertStopwatch.Stop();
             databaseInsertMs = databaseInsertStopwatch.ElapsedMilliseconds;
 
-            // Supabase Storage object path: invoice-scans/profile-{id}/invoice-{id}.{ext}
-            // The bucket is private; only the authenticated server endpoint serves the file.
-            var storagePath = $"profile-{profileId}/invoice-{import.ImportId}{extension}";
+            // Each captured page is retained privately and linked to one invoice draft.
+            var storagePath = $"profile-{profileId}/invoice-{import.ImportId}/page-{pageNumber}-{Guid.NewGuid():N}{extension}";
+            var pageRecord = (InvoiceImportPage?)null;
+            var previousStoragePath = import.StoragePath;
+            var previousStorageContentType = import.StorageContentType;
+            var previousDistributorName = import.DistributorName;
+            var previousInvoiceNumber = import.InvoiceNumber;
+            var previousInvoiceDate = import.InvoiceDate;
+            var previousTotalAmount = import.TotalAmount;
+            var previousUpdatedAt = import.UpdatedAt;
+            var previousOcrConfidence = import.OcrConfidence;
+
             try
             {
                 bufferedInvoice.Position = 0;
@@ -451,8 +488,35 @@ public sealed class InvoiceCaptureController : Controller
                     storageUploadMs = storageUploadStopwatch.ElapsedMilliseconds;
                 }
 
-                import.StoragePath = storagePath;
-                import.StorageContentType = mimeType;
+                pageRecord = new InvoiceImportPage
+                {
+                    ImportId = import.ImportId,
+                    PageNumber = pageNumber,
+                    OriginalFileName = safeFileName,
+                    StoragePath = storagePath,
+                    StorageContentType = mimeType,
+                    ContentSha256 = contentSha256,
+                    CreatedAt = now,
+                    UpdatedAt = now
+                };
+                _dbContext.InvoiceImportPages.Add(pageRecord);
+                import.Pages.Add(pageRecord);
+
+                if (string.IsNullOrWhiteSpace(import.StoragePath))
+                {
+                    import.StoragePath = storagePath;
+                    import.StorageContentType = mimeType;
+                }
+
+                if (string.IsNullOrWhiteSpace(import.DistributorName) && !string.IsNullOrWhiteSpace(detectedDistributorName))
+                    import.DistributorName = detectedDistributorName;
+                if (string.IsNullOrWhiteSpace(import.InvoiceNumber) && !string.IsNullOrWhiteSpace(detectedInvoiceNumber))
+                    import.InvoiceNumber = detectedInvoiceNumber;
+                if (!import.InvoiceDate.HasValue && detectedInvoiceDate.HasValue)
+                    import.InvoiceDate = detectedInvoiceDate;
+                if (!import.TotalAmount.HasValue && visionResult.TotalAmount > 0m)
+                    import.TotalAmount = Math.Round(Math.Min(visionResult.TotalAmount, 999_999_999_999m), 2);
+
                 import.UpdatedAt = DateTime.UtcNow;
                 var storageMetadataSaveStopwatch = Stopwatch.StartNew();
                 await _dbContext.SaveChangesAsync(cancellationToken);
@@ -504,7 +568,31 @@ public sealed class InvoiceCaptureController : Controller
                         import.ImportId);
                 }
 
-                _dbContext.InvoiceImports.Remove(import);
+                if (pageRecord is not null)
+                {
+                    _dbContext.Entry(pageRecord).State = EntityState.Detached;
+                    import.Pages.Remove(pageRecord);
+                }
+
+                if (isNewImport)
+                {
+                    _dbContext.InvoiceImports.Remove(import);
+                }
+                else
+                {
+                    _dbContext.InvoiceImportItems.RemoveRange(newItems);
+                    import.StoragePath = previousStoragePath;
+                    import.StorageContentType = previousStorageContentType;
+                    import.DistributorName = previousDistributorName;
+                    import.InvoiceNumber = previousInvoiceNumber;
+                    import.InvoiceDate = previousInvoiceDate;
+                    import.TotalAmount = previousTotalAmount;
+                    import.UpdatedAt = previousUpdatedAt;
+                    import.OcrConfidence = previousItemCount == 0
+                        ? 0m
+                        : previousOcrConfidence;
+                }
+
                 try
                 {
                     await _dbContext.SaveChangesAsync(CancellationToken.None);
@@ -513,13 +601,13 @@ public sealed class InvoiceCaptureController : Controller
                 {
                     _logger.LogError(
                         cleanupException,
-                        "Could not remove incomplete invoice draft {ImportId} after storage failure.",
+                        "Could not clean up failed invoice page data for import {ImportId}.",
                         import.ImportId);
                 }
 
                 return StatusCode(StatusCodes.Status503ServiceUnavailable, new
                 {
-                    message = "The invoice was analyzed, but its original scan could not be stored securely. Please retry. No stock has been changed."
+                    message = "The invoice page was analyzed, but its original scan could not be stored securely. No stock changes were saved for this page. Please retry."
                 });
             }
 
