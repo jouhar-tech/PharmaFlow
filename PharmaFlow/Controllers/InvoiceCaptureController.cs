@@ -320,7 +320,7 @@ public sealed class InvoiceCaptureController : Controller
             }
             else if (!string.IsNullOrWhiteSpace(detectedInvoiceNumber))
             {
-                var duplicateCheck = await CheckSavedInvoiceDuplicateAsync(
+                var duplicateCheck = await CheckExistingInvoiceConflictAsync(
                     profileId,
                     detectedInvoiceNumber,
                     detectedDistributorName,
@@ -740,7 +740,7 @@ public sealed class InvoiceCaptureController : Controller
         }
     }
 
-    private async Task<InvoiceDuplicateCheck> CheckSavedInvoiceDuplicateAsync(
+    private async Task<InvoiceDuplicateCheck> CheckExistingInvoiceConflictAsync(
         long profileId,
         string invoiceNumber,
         string? distributorName,
@@ -756,7 +756,7 @@ public sealed class InvoiceCaptureController : Controller
             .AsNoTracking()
             .Where(existing =>
                 existing.ProfileId == profileId &&
-                existing.Status == "saved" &&
+                (existing.Status == "saved" || existing.Status == "draft") &&
                 existing.InvoiceNumber != null &&
                 existing.InvoiceNumber.Trim().ToUpper() == normalizedInvoiceNumber);
 
@@ -766,6 +766,7 @@ public sealed class InvoiceCaptureController : Controller
         var candidates = await query
             .Select(existing => new
             {
+                existing.Status,
                 existing.DistributorName,
                 existing.InvoiceDate
             })
@@ -798,10 +799,14 @@ public sealed class InvoiceCaptureController : Controller
 
             if (sameSupplierKnown && sameDateKnown)
             {
-                return new InvoiceDuplicateCheck(
-                    true,
-                    "This invoice number from the same supplier and invoice date has already been saved. Saving it again could duplicate stock.",
-                    null);
+                var duplicateMessage = string.Equals(
+                    candidate.Status,
+                    "draft",
+                    StringComparison.OrdinalIgnoreCase)
+                    ? "Duplicate invoice draft detected. An unsaved invoice from this supplier with the same invoice number and date already exists. Open Pending Invoices and use Add another page instead of starting a second invoice."
+                    : "This invoice number from the same supplier and invoice date has already been saved. Saving it again could duplicate stock.";
+
+                return new InvoiceDuplicateCheck(true, duplicateMessage, null);
             }
 
             reviewWarning = sameSupplierKnown
@@ -1140,7 +1145,7 @@ public sealed class InvoiceCaptureController : Controller
 
         if (!string.IsNullOrWhiteSpace(model.InvoiceNumber))
         {
-            var duplicateCheck = await CheckSavedInvoiceDuplicateAsync(
+            var duplicateCheck = await CheckExistingInvoiceConflictAsync(
                 profileId,
                 model.InvoiceNumber,
                 model.DistributorName,
@@ -1724,7 +1729,7 @@ public sealed class InvoiceCaptureController : Controller
             : (!string.IsNullOrWhiteSpace(import.StoragePath) ? 1 : 0);
 
         var duplicateCheck = !isSavedImport && !string.IsNullOrWhiteSpace(import.InvoiceNumber)
-            ? await CheckSavedInvoiceDuplicateAsync(
+            ? await CheckExistingInvoiceConflictAsync(
                 import.ProfileId,
                 import.InvoiceNumber,
                 import.DistributorName,
