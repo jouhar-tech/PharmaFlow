@@ -414,8 +414,11 @@
             const language = document.getElementById('moreMobileLanguage');
             if (!language) return;
 
-            const current = localStorage.getItem('pharmaflow-language') || 'en';
-            language.value = current;
+            const syncLanguage = () => {
+                const selected = localStorage.getItem('pharmaflow-language') || 'en';
+                language.value = selected;
+            };
+            syncLanguage();
 
             language.addEventListener('change', () => {
                 const selected = language.value;
@@ -423,10 +426,8 @@
                 window.pharmaFlowLanguage?.apply(selected);
             });
 
-            window.addEventListener('storage', () => {
-                const selected = localStorage.getItem('pharmaflow-language') || 'en';
-                language.value = selected;
-            });
+            window.addEventListener('storage', syncLanguage);
+            window.addEventListener('pharmahex:tabactivated', syncLanguage);
         })();
     </script>
     <script>

@@ -13,9 +13,18 @@
     if (!config || !main || typeof window.fetch !== "function" ||
         !window.history || typeof window.history.pushState !== "function") return;
 
+    // Cache only repeat-use landing/list pages. Transaction forms, detail pages,
+    // branch switching and admin screens keep their normal MVC navigation.
     const PATHS = Object.freeze({
         dashboard: "/Home/Index",
         stocks: "/Inventory/Index",
+        expiry: "/ExpiryProducts/Index",
+        lowstock: "/LowStock/Index",
+        slowmoving: "/SlowMoving/Index",
+        reorder: "/Reorder/Index",
+        reports: "/Reports/Index",
+        customers: "/Customers/Index",
+        notifications: "/Notifications/Index",
         purchase: "/Purchase/Index",
         bills: "/Bills/Index",
         more: "/Profile/Index"
@@ -37,6 +46,7 @@
     const nativeFetch = window.fetch.bind(window);
     const parser = document.implementation.createHTMLDocument("");
     const views = new Map();
+    const maxCachedPages = Math.max(2, Math.min(12, Number(config.maxCachedPages) || 12));
 
     let current = main.dataset.pharmahexTab;
     let navigation = 0;
@@ -61,7 +71,9 @@
             !(node.nodeType === Node.ELEMENT_NODE && node.id === "pageSkeleton"));
 
     const pageClasses = body => Array.from(body.classList).filter(name => PAGE_CLASS.test(name));
-    const isBusy = () => BUSY_CLASSES.some(name => document.body.classList.contains(name));
+    const isBusy = () =>
+        BUSY_CLASSES.some(name => document.body.classList.contains(name)) ||
+        Boolean(document.querySelector('[role="dialog"][aria-modal="true"]:not([hidden]), .modal.show'));
 
     const keyForUrl = value => {
         let url;
@@ -99,6 +111,7 @@
             skeletonType: doc.getElementById("pageSkeleton")?.dataset.pageType || "generic",
             signature: signatureOf(nodes),
             fetchedAt: Date.now(),
+            lastUsed: Date.now(),
             stale: false,
             refreshing: false,
             scrollY: 0,
@@ -384,6 +397,24 @@
         main.setAttribute("aria-busy", "false");
     };
 
+    // Keep the memory footprint bounded. Every supported page can be cached,
+    // but only the 12 most recently used page snapshots remain resident.
+    const trimCache = (keepKey = current) => {
+        while (views.size > maxCachedPages) {
+            const candidates = Array.from(views.entries())
+                .filter(([key]) => key !== keepKey)
+                .sort((a, b) => (a[1].lastUsed || 0) - (b[1].lastUsed || 0));
+            if (candidates.length === 0) break;
+
+            const [oldestKey, oldestView] = candidates[0];
+            disposeListeners(oldestView);
+            oldestView.fragment = null;
+            oldestView.sources = null;
+            views.delete(oldestKey);
+            log("cache evicted (least recently used)", oldestKey);
+        }
+    };
+
     const attach = view => {
         pageClasses(document.body).forEach(name => document.body.classList.remove(name));
         view.bodyClasses.forEach(name => document.body.classList.add(name));
@@ -403,11 +434,16 @@
         view.fragment = null;
 
         current = view.key;
+        view.lastUsed = Date.now();
         hideSkeleton();
         if (view.sources) runScripts(view);
         else activateListeners(view);
         window.pharmaFlowLanguage?.apply(window.pharmaFlowLanguage.get());
+        window.dispatchEvent(new CustomEvent("pharmahex:tabactivated", {
+            detail: { key: view.key }
+        }));
         markNavigation(view.key);
+        trimCache(current);
     };
 
     const fullLoad = url => {
@@ -584,6 +620,7 @@
                 if (loading === controller) loading = null;
             }
         } else {
+            view.lastUsed = Date.now();
             log("cache hit", key);
         }
 

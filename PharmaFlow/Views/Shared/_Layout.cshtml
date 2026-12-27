@@ -93,6 +93,13 @@
         : new[] { "dashboard", "stocks" };
     var tabKey = isHomeDashboard ? "dashboard"
         : isInventoryPage ? "stocks"
+        : isExpiryProductsPage ? "expiry"
+        : isLowStockPage ? "lowstock"
+        : isSlowMovingPage ? "slowmoving"
+        : isReorderPage ? "reorder"
+        : isReportsPage ? "reports"
+        : isCustomersPage ? "customers"
+        : isNotificationsPage ? "notifications"
         : isPurchasePage ? "purchase"
         : isBillsPage ? "bills"
         : isMorePage ? "more"
@@ -758,6 +765,7 @@
                 tabs: @Html.Raw(System.Text.Json.JsonSerializer.Serialize(tabCacheTabs)),
                 staleAfterMs: @(Math.Max(5, int.TryParse(Configuration["Navigation:TabCache:RefreshAfterSeconds"], out var refreshAfterSeconds) ? refreshAfterSeconds : 30) * 1000),
                 maxAgeMs: @(Math.Max(60, int.TryParse(Configuration["Navigation:TabCache:MaxAgeSeconds"], out var maxAgeSeconds) ? maxAgeSeconds : 600) * 1000),
+                maxCachedPages: @(Math.Clamp(int.TryParse(Configuration["Navigation:TabCache:MaxCachedPages"], out var maxCachedPages) ? maxCachedPages : 12, 2, 12)),
                 debug: @(bool.TryParse(Configuration["Navigation:TabCache:Debug"], out var tabCacheDebug) && tabCacheDebug ? "true" : "false")
             };
         </script>
