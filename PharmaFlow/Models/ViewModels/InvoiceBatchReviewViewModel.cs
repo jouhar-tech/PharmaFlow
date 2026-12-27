@@ -16,5 +16,6 @@ public sealed class InvoiceBatchReviewItemViewModel
     public string SourceType { get; init; } = string.Empty;
     public decimal OcrConfidence { get; init; }
     public int ItemCount { get; init; }
+    public int PageCount { get; init; }
     public string Status { get; init; } = string.Empty;
 }
