@@ -210,7 +210,7 @@ CREATE TABLE IF NOT EXISTS public.invoice_import_pages
     original_file_name VARCHAR(255) NOT NULL,
     storage_path TEXT NOT NULL,
     storage_content_type VARCHAR(100) NULL,
-    content_sha256 CHAR(64) NOT NULL,
+    content_sha256 VARCHAR(64) NOT NULL,
     created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
     updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
     CONSTRAINT uq_invoice_import_pages_page UNIQUE (import_id, page_number),
