@@ -12,6 +12,10 @@ public sealed class InvoiceReviewViewModel
     public decimal OcrConfidence { get; set; }
     public string Status { get; set; } = "draft";
     public string? ErrorMessage { get; set; }
+    public int PageCount { get; set; }
+    public List<string> PageFileNames { get; set; } = [];
+    public string? InvoiceNumberReuseWarning { get; set; }
+    public bool ConfirmInvoiceNumberReuse { get; set; }
     public bool Saved => string.Equals(Status, "saved", StringComparison.OrdinalIgnoreCase);
     public List<InvoiceReviewItemViewModel> Items { get; set; } = [];
 }

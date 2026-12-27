@@ -1,6 +1,7 @@
 using System.Diagnostics;
 using System.Globalization;
 using System.Text.RegularExpressions;
+using System.Security.Cryptography;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
 using PharmaFlow.Data;
@@ -15,6 +16,7 @@ namespace PharmaFlow.Controllers;
 public sealed class InvoiceCaptureController : Controller
 {
     private const int MaxParsedItems = 200;
+    private const int MaxInvoicePages = 20;
 
     private readonly ApplicationDbContext _dbContext;
     private readonly ILogger<InvoiceCaptureController> _logger;
@@ -153,6 +155,7 @@ public sealed class InvoiceCaptureController : Controller
         IFormFile? invoice,
         string? originalFileName,
         string? sourceType,
+        long? appendToImportId,
         CancellationToken cancellationToken)
     {
         // Starts after ASP.NET has bound the multipart form. Browser-side round-trip
@@ -218,17 +221,121 @@ public sealed class InvoiceCaptureController : Controller
             geminiPipelineMs = geminiStopwatch.ElapsedMilliseconds;
 
             var detectedInvoiceNumber = CleanMetadata(visionResult.InvoiceNumber, 100);
-            if (!string.IsNullOrWhiteSpace(detectedInvoiceNumber) &&
-                await IsInvoiceNumberAlreadySavedAsync(
+            var detectedDistributorName = CleanMetadata(visionResult.DistributorName, 200);
+            var detectedInvoiceDate = TryParseInvoiceDate(visionResult.InvoiceDateText, out var parsedInvoiceDate)
+                ? parsedInvoiceDate
+                : (DateOnly?)null;
+            var contentSha256 = Convert.ToHexString(SHA256.HashData(bufferedInvoice.ToArray()));
+
+            InvoiceImport? existingImport = null;
+            var appendingToDraft = appendToImportId.GetValueOrDefault() > 0;
+            if (appendingToDraft)
+            {
+                existingImport = await _dbContext.InvoiceImports
+                    .Include(item => item.Items)
+                    .Include(item => item.Pages)
+                    .FirstOrDefaultAsync(
+                        item => item.ImportId == appendToImportId!.Value &&
+                                item.ProfileId == profileId,
+                        cancellationToken);
+
+                if (existingImport is null)
+                {
+                    return NotFound(new
+                    {
+                        message = "The invoice draft was not found. Return to Pending Invoices and open the draft again."
+                    });
+                }
+
+                if (!string.Equals(existingImport.Status, "draft", StringComparison.OrdinalIgnoreCase))
+                {
+                    return Conflict(new
+                    {
+                        message = "This invoice has already been saved. Additional pages cannot be added."
+                    });
+                }
+
+                var pageAlreadyAdded = await _dbContext.InvoiceImportPages
+                    .AsNoTracking()
+                    .AnyAsync(
+                        page => page.ImportId == existingImport.ImportId &&
+                                page.ContentSha256 == contentSha256,
+                        cancellationToken);
+
+                if (pageAlreadyAdded)
+                {
+                    return Conflict(new
+                    {
+                        message = "This exact scan page is already attached to this invoice. It was not added again."
+                    });
+                }
+
+                var currentPageCount = existingImport.Pages.Count;
+                if (currentPageCount == 0 && !string.IsNullOrWhiteSpace(existingImport.StoragePath))
+                    currentPageCount = 1;
+
+                if (currentPageCount >= MaxInvoicePages)
+                {
+                    return BadRequest(new
+                    {
+                        message = $"An invoice can contain up to {MaxInvoicePages} captured pages."
+                    });
+                }
+
+                if (!string.IsNullOrWhiteSpace(existingImport.InvoiceNumber) &&
+                    !string.IsNullOrWhiteSpace(detectedInvoiceNumber) &&
+                    !string.Equals(
+                        NormalizeKey(existingImport.InvoiceNumber),
+                        NormalizeKey(detectedInvoiceNumber),
+                        StringComparison.OrdinalIgnoreCase))
+                {
+                    return Conflict(new
+                    {
+                        message = "The detected invoice number does not match the invoice already being reviewed. Do not attach a page from another invoice."
+                    });
+                }
+
+                if (!string.IsNullOrWhiteSpace(existingImport.DistributorName) &&
+                    !string.IsNullOrWhiteSpace(detectedDistributorName) &&
+                    !string.Equals(
+                        NormalizeKey(existingImport.DistributorName),
+                        NormalizeKey(detectedDistributorName),
+                        StringComparison.OrdinalIgnoreCase))
+                {
+                    return Conflict(new
+                    {
+                        message = "The detected supplier does not match the invoice already being reviewed. Do not attach a page from another supplier."
+                    });
+                }
+
+                if (existingImport.InvoiceDate.HasValue &&
+                    detectedInvoiceDate.HasValue &&
+                    existingImport.InvoiceDate.Value != detectedInvoiceDate.Value)
+                {
+                    return Conflict(new
+                    {
+                        message = "The detected invoice date does not match the invoice already being reviewed. Check that this page belongs to the same supplier invoice."
+                    });
+                }
+            }
+            else if (!string.IsNullOrWhiteSpace(detectedInvoiceNumber))
+            {
+                var duplicateCheck = await CheckExistingInvoiceConflictAsync(
                     profileId,
                     detectedInvoiceNumber,
+                    detectedDistributorName,
+                    detectedInvoiceDate,
                     excludingImportId: null,
-                    cancellationToken: cancellationToken))
-            {
-                return Conflict(new
+                    cancellationToken);
+
+                if (duplicateCheck.IsExactDuplicate)
                 {
-                    message = $"Duplicate invoice detected. Invoice No. '{detectedInvoiceNumber}' has already been scanned and saved. This invoice cannot be scanned again."
-                });
+                    return Conflict(new
+                    {
+                        message = duplicateCheck.Message ??
+                                  $"This invoice number '{detectedInvoiceNumber}' from the same supplier and date has already been saved."
+                    });
+                }
             }
 
             var items = visionResult.Items;
@@ -267,27 +374,42 @@ public sealed class InvoiceCaptureController : Controller
                 ? "pdf"
                 : (sourceType?.Trim().ToLowerInvariant() == "camera" ? "camera" : "upload");
 
-            var import = new InvoiceImport
+            var isNewImport = existingImport is null;
+            var import = existingImport ?? new InvoiceImport
             {
                 ProfileId = profileId,
                 OriginalFileName = safeFileName,
                 SourceType = normalizedSource,
                 RawOcrText = null,
-                DistributorName = CleanMetadata(visionResult.DistributorName, 200),
+                DistributorName = detectedDistributorName,
                 InvoiceNumber = detectedInvoiceNumber,
-                InvoiceDate = TryParseInvoiceDate(visionResult.InvoiceDateText, out var invoiceDate)
-                    ? invoiceDate
-                    : null,
+                InvoiceDate = detectedInvoiceDate,
                 TotalAmount = visionResult.TotalAmount > 0m
                     ? Math.Round(Math.Min(visionResult.TotalAmount, 999_999_999_999m), 2)
                     : null,
-                OcrConfidence = items.Count == 0 ? 0m : items.Average(item => item.Confidence),
+                OcrConfidence = 0m,
                 Status = "draft",
                 CreatedAt = now,
                 UpdatedAt = now
             };
 
-            foreach (var item in items.Take(MaxParsedItems))
+            if (isNewImport)
+                _dbContext.InvoiceImports.Add(import);
+
+            var previousItemCount = import.Items.Count;
+            if (previousItemCount + items.Count > MaxParsedItems)
+            {
+                return BadRequest(new
+                {
+                    message = $"An invoice can contain up to {MaxParsedItems} product rows across all pages. This page would exceed that limit."
+                });
+            }
+
+            var nextRowNumber = previousItemCount == 0
+                ? 1
+                : import.Items.Max(item => item.RowNumber) + 1;
+            var newItems = new List<InvoiceImportItem>();
+            var incomingConfidenceTotal = 0m;            foreach (var item in items.Take(MaxParsedItems))
             {
                 var hasProduct = !string.IsNullOrWhiteSpace(item.ProductName);
                 var hasBatch = !string.IsNullOrWhiteSpace(item.BatchNumber);
@@ -305,9 +427,9 @@ public sealed class InvoiceCaptureController : Controller
                         ? "MRP could not be read confidently. Enter the invoice MRP before saving."
                         : $"Purchase price calculated including GST ({item.PurchasePriceBasis}). Verify the row before saving stock.";
 
-                import.Items.Add(new InvoiceImportItem
+                var invoiceItem = new InvoiceImportItem
                 {
-                    RowNumber = item.RowNumber,
+                    RowNumber = nextRowNumber++,
                     RawLine = BuildVisionRawLine(item),
                     ProductName = item.ProductName,
                     BatchNumber = item.BatchNumber,
@@ -322,21 +444,42 @@ public sealed class InvoiceCaptureController : Controller
                     ValidationMessage = validationMessage,
                     CreatedAt = now,
                     UpdatedAt = now
-                });
+                };
+
+                import.Items.Add(invoiceItem);
+                newItems.Add(invoiceItem);
+                incomingConfidenceTotal += invoiceItem.Confidence;
             }
 
-            if (import.Items.Count == 0)
+            if (newItems.Count == 0)
                 return BadRequest(new { message = "The AI returned no usable invoice rows." });
 
-            _dbContext.InvoiceImports.Add(import);
+            var totalItemCount = previousItemCount + newItems.Count;
+            var previousOcrConfidence = import.OcrConfidence;
+            import.OcrConfidence = totalItemCount == 0
+                ? 0m
+                : ((import.OcrConfidence * previousItemCount) + incomingConfidenceTotal) / totalItemCount;
+
+            var pageNumber = import.Pages.Count > 0
+                ? import.Pages.Max(page => page.PageNumber) + 1
+                : (!string.IsNullOrWhiteSpace(import.StoragePath) ? 2 : 1);
+
             var databaseInsertStopwatch = Stopwatch.StartNew();
             await _dbContext.SaveChangesAsync(cancellationToken);
             databaseInsertStopwatch.Stop();
             databaseInsertMs = databaseInsertStopwatch.ElapsedMilliseconds;
 
-            // Supabase Storage object path: invoice-scans/profile-{id}/invoice-{id}.{ext}
-            // The bucket is private; only the authenticated server endpoint serves the file.
-            var storagePath = $"profile-{profileId}/invoice-{import.ImportId}{extension}";
+            // Each captured page is retained privately and linked to one invoice draft.
+            var storagePath = $"profile-{profileId}/invoice-{import.ImportId}/page-{pageNumber}-{Guid.NewGuid():N}{extension}";
+            var pageRecord = (InvoiceImportPage?)null;
+            var previousStoragePath = import.StoragePath;
+            var previousStorageContentType = import.StorageContentType;
+            var previousDistributorName = import.DistributorName;
+            var previousInvoiceNumber = import.InvoiceNumber;
+            var previousInvoiceDate = import.InvoiceDate;
+            var previousTotalAmount = import.TotalAmount;
+            var previousUpdatedAt = import.UpdatedAt;
+
             try
             {
                 bufferedInvoice.Position = 0;
@@ -355,8 +498,37 @@ public sealed class InvoiceCaptureController : Controller
                     storageUploadMs = storageUploadStopwatch.ElapsedMilliseconds;
                 }
 
-                import.StoragePath = storagePath;
-                import.StorageContentType = mimeType;
+                pageRecord = new InvoiceImportPage
+                {
+                    ImportId = import.ImportId,
+                    PageNumber = pageNumber,
+                    OriginalFileName = safeFileName,
+                    StoragePath = storagePath,
+                    StorageContentType = mimeType,
+                    ContentSha256 = contentSha256,
+                    CreatedAt = now,
+                    UpdatedAt = now
+                };
+                _dbContext.InvoiceImportPages.Add(pageRecord);
+                import.Pages.Add(pageRecord);
+
+                if (string.IsNullOrWhiteSpace(import.StoragePath))
+                {
+                    import.StoragePath = storagePath;
+                    import.StorageContentType = mimeType;
+                }
+
+                if (string.IsNullOrWhiteSpace(import.DistributorName) && !string.IsNullOrWhiteSpace(detectedDistributorName))
+                    import.DistributorName = detectedDistributorName;
+                if (string.IsNullOrWhiteSpace(import.InvoiceNumber) && !string.IsNullOrWhiteSpace(detectedInvoiceNumber))
+                    import.InvoiceNumber = detectedInvoiceNumber;
+                if (!import.InvoiceDate.HasValue && detectedInvoiceDate.HasValue)
+                    import.InvoiceDate = detectedInvoiceDate;
+                // A continuation page may contain the final invoice grand total.
+                // Keep the latest non-zero amount detected; the pharmacist verifies it before saving.
+                if (visionResult.TotalAmount > 0m)
+                    import.TotalAmount = Math.Round(Math.Min(visionResult.TotalAmount, 999_999_999_999m), 2);
+
                 import.UpdatedAt = DateTime.UtcNow;
                 var storageMetadataSaveStopwatch = Stopwatch.StartNew();
                 await _dbContext.SaveChangesAsync(cancellationToken);
@@ -365,6 +537,53 @@ public sealed class InvoiceCaptureController : Controller
             }
             catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
             {
+                try
+                {
+                    await _storageService.DeleteAsync(storagePath, CancellationToken.None);
+                }
+                catch (Exception cleanupException)
+                {
+                    _logger.LogWarning(
+                        cleanupException,
+                        "Could not clean up cancelled invoice page upload for import {ImportId}.",
+                        import.ImportId);
+                }
+
+                if (pageRecord is not null)
+                {
+                    _dbContext.Entry(pageRecord).State = EntityState.Detached;
+                    import.Pages.Remove(pageRecord);
+                }
+
+                if (isNewImport)
+                {
+                    _dbContext.InvoiceImports.Remove(import);
+                }
+                else
+                {
+                    _dbContext.InvoiceImportItems.RemoveRange(newItems);
+                    import.StoragePath = previousStoragePath;
+                    import.StorageContentType = previousStorageContentType;
+                    import.DistributorName = previousDistributorName;
+                    import.InvoiceNumber = previousInvoiceNumber;
+                    import.InvoiceDate = previousInvoiceDate;
+                    import.TotalAmount = previousTotalAmount;
+                    import.UpdatedAt = previousUpdatedAt;
+                    import.OcrConfidence = previousOcrConfidence;
+                }
+
+                try
+                {
+                    await _dbContext.SaveChangesAsync(CancellationToken.None);
+                }
+                catch (Exception cleanupException)
+                {
+                    _logger.LogError(
+                        cleanupException,
+                        "Could not clean up cancelled invoice page data for import {ImportId}.",
+                        import.ImportId);
+                }
+
                 throw;
             }
             catch (Exception storageException)
@@ -408,7 +627,29 @@ public sealed class InvoiceCaptureController : Controller
                         import.ImportId);
                 }
 
-                _dbContext.InvoiceImports.Remove(import);
+                if (pageRecord is not null)
+                {
+                    _dbContext.Entry(pageRecord).State = EntityState.Detached;
+                    import.Pages.Remove(pageRecord);
+                }
+
+                if (isNewImport)
+                {
+                    _dbContext.InvoiceImports.Remove(import);
+                }
+                else
+                {
+                    _dbContext.InvoiceImportItems.RemoveRange(newItems);
+                    import.StoragePath = previousStoragePath;
+                    import.StorageContentType = previousStorageContentType;
+                    import.DistributorName = previousDistributorName;
+                    import.InvoiceNumber = previousInvoiceNumber;
+                    import.InvoiceDate = previousInvoiceDate;
+                    import.TotalAmount = previousTotalAmount;
+                    import.UpdatedAt = previousUpdatedAt;
+                    import.OcrConfidence = previousOcrConfidence;
+                }
+
                 try
                 {
                     await _dbContext.SaveChangesAsync(CancellationToken.None);
@@ -417,13 +658,13 @@ public sealed class InvoiceCaptureController : Controller
                 {
                     _logger.LogError(
                         cleanupException,
-                        "Could not remove incomplete invoice draft {ImportId} after storage failure.",
+                        "Could not clean up failed invoice page data for import {ImportId}.",
                         import.ImportId);
                 }
 
                 return StatusCode(StatusCodes.Status503ServiceUnavailable, new
                 {
-                    message = "The invoice was analyzed, but its original scan could not be stored securely. Please retry. No stock has been changed."
+                    message = "The invoice page was analyzed, but its original scan could not be stored securely. No stock changes were saved for this page. Please retry."
                 });
             }
 
@@ -499,28 +740,81 @@ public sealed class InvoiceCaptureController : Controller
         }
     }
 
-    private async Task<bool> IsInvoiceNumberAlreadySavedAsync(
+    private async Task<InvoiceDuplicateCheck> CheckExistingInvoiceConflictAsync(
         long profileId,
         string invoiceNumber,
+        string? distributorName,
+        DateOnly? invoiceDate,
         long? excludingImportId,
         CancellationToken cancellationToken)
     {
-        var normalizedInvoiceNumber = invoiceNumber.Trim().ToUpperInvariant();
+        var normalizedInvoiceNumber = NormalizeKey(invoiceNumber);
         if (normalizedInvoiceNumber.Length == 0)
-            return false;
+            return new InvoiceDuplicateCheck(false, null, null);
 
         var query = _dbContext.InvoiceImports
             .AsNoTracking()
             .Where(existing =>
                 existing.ProfileId == profileId &&
-                existing.Status == "saved" &&
+                (existing.Status == "saved" || existing.Status == "draft") &&
                 existing.InvoiceNumber != null &&
                 existing.InvoiceNumber.Trim().ToUpper() == normalizedInvoiceNumber);
 
         if (excludingImportId.HasValue)
             query = query.Where(existing => existing.ImportId != excludingImportId.Value);
 
-        return await query.AnyAsync(cancellationToken);
+        var candidates = await query
+            .Select(existing => new
+            {
+                existing.Status,
+                existing.DistributorName,
+                existing.InvoiceDate
+            })
+            .ToListAsync(cancellationToken);
+
+        var normalizedSupplier = NormalizeKey(distributorName);
+        string? reviewWarning = null;
+
+        foreach (var candidate in candidates)
+        {
+            var savedSupplier = NormalizeKey(candidate.DistributorName);
+
+            // A supplier can reuse the same invoice number as another supplier.
+            // When both supplier names are known and differ, this is not a duplicate.
+            if (!string.IsNullOrWhiteSpace(normalizedSupplier) &&
+                !string.IsNullOrWhiteSpace(savedSupplier) &&
+                !string.Equals(normalizedSupplier, savedSupplier, StringComparison.OrdinalIgnoreCase))
+            {
+                continue;
+            }
+
+            var sameSupplierKnown =
+                !string.IsNullOrWhiteSpace(normalizedSupplier) &&
+                !string.IsNullOrWhiteSpace(savedSupplier);
+
+            var sameDateKnown =
+                invoiceDate.HasValue &&
+                candidate.InvoiceDate.HasValue &&
+                invoiceDate.Value == candidate.InvoiceDate.Value;
+
+            if (sameSupplierKnown && sameDateKnown)
+            {
+                var duplicateMessage = string.Equals(
+                    candidate.Status,
+                    "draft",
+                    StringComparison.OrdinalIgnoreCase)
+                    ? "Duplicate invoice draft detected. An unsaved invoice from this supplier with the same invoice number and date already exists. Open Pending Invoices and use Add another page instead of starting a second invoice."
+                    : "This invoice number from the same supplier and invoice date has already been saved. Saving it again could duplicate stock.";
+
+                return new InvoiceDuplicateCheck(true, duplicateMessage, null);
+            }
+
+            reviewWarning = sameSupplierKnown
+                ? "A saved invoice from this supplier uses the same invoice number but has a different or missing invoice date. Verify that this is a separate invoice before saving."
+                : "A saved invoice uses this invoice number, but the supplier or date could not be compared confidently. Verify the invoice details before saving.";
+        }
+
+        return new InvoiceDuplicateCheck(false, null, reviewWarning);
     }
 
     private static string BuildVisionRawLine(InvoiceVisionItem item) =>
@@ -694,6 +988,9 @@ public sealed class InvoiceCaptureController : Controller
                 SourceType = item.SourceType,
                 OcrConfidence = item.OcrConfidence,
                 ItemCount = item.Items.Count,
+                PageCount = item.Pages.Count > 0
+                    ? item.Pages.Count
+                    : (!string.IsNullOrWhiteSpace(item.StoragePath) ? 1 : 0),
                 Status = item.Status
             })
             .ToListAsync(cancellationToken);
@@ -727,6 +1024,7 @@ public sealed class InvoiceCaptureController : Controller
         var import = await _dbContext.InvoiceImports
             .AsNoTracking()
             .Include(item => item.Items.OrderBy(row => row.RowNumber))
+            .Include(item => item.Pages.OrderBy(page => page.PageNumber))
             .FirstOrDefaultAsync(
                 item => item.ImportId == id && item.ProfileId == profileId,
                 cancellationToken);
@@ -746,6 +1044,7 @@ public sealed class InvoiceCaptureController : Controller
             return Unauthorized();
 
         var import = await _dbContext.InvoiceImports
+            .Include(item => item.Pages)
             .FirstOrDefaultAsync(
                 item => item.ImportId == id && item.ProfileId == profileId,
                 cancellationToken);
@@ -760,22 +1059,27 @@ public sealed class InvoiceCaptureController : Controller
             return RedirectToAction(nameof(Review), new { id = import.ImportId });
         }
 
-        if (!string.IsNullOrWhiteSpace(import.StoragePath))
+        var storagePaths = import.Pages
+            .Select(page => page.StoragePath)
+            .Append(import.StoragePath)
+            .Where(path => !string.IsNullOrWhiteSpace(path))
+            .Distinct(StringComparer.Ordinal)
+            .ToList();
+
+        try
         {
-            try
-            {
-                await _storageService.DeleteAsync(import.StoragePath, cancellationToken);
-            }
-            catch (Exception storageException)
-            {
-                _logger.LogError(
-                    storageException,
-                    "Could not delete stored scan for cancelled invoice draft {ImportId}.",
-                    import.ImportId);
-                TempData["InvoiceActionError"] =
-                    "The scanned invoice file could not be deleted. The draft was kept; please try cancelling again.";
-                return RedirectToAction(nameof(Review), new { id = import.ImportId });
-            }
+            foreach (var storagePath in storagePaths)
+                await _storageService.DeleteAsync(storagePath!, cancellationToken);
+        }
+        catch (Exception storageException)
+        {
+            _logger.LogError(
+                storageException,
+                "Could not delete all stored pages for cancelled invoice draft {ImportId}.",
+                import.ImportId);
+            TempData["InvoiceActionError"] =
+                "One or more scanned invoice pages could not be deleted. The draft was kept; please try cancelling again.";
+            return RedirectToAction(nameof(Review), new { id = import.ImportId });
         }
 
         try
@@ -816,6 +1120,7 @@ public sealed class InvoiceCaptureController : Controller
 
         var import = await _dbContext.InvoiceImports
             .Include(item => item.Items)
+            .Include(item => item.Pages)
             .FirstOrDefaultAsync(
                 item => item.ImportId == model.ImportId && item.ProfileId == profileId,
                 cancellationToken);
@@ -830,17 +1135,39 @@ public sealed class InvoiceCaptureController : Controller
         model.DistributorName = CleanMetadata(model.DistributorName, 200) ?? string.Empty;
         model.InvoiceNumber = CleanMetadata(model.InvoiceNumber, 100) ?? string.Empty;
 
-        if (!string.IsNullOrWhiteSpace(model.InvoiceNumber) &&
-            await IsInvoiceNumberAlreadySavedAsync(
+        model.PageCount = import.Pages.Count > 0
+            ? import.Pages.Count
+            : (!string.IsNullOrWhiteSpace(import.StoragePath) ? 1 : 0);
+        model.PageFileNames = import.Pages
+            .OrderBy(page => page.PageNumber)
+            .Select(page => page.OriginalFileName)
+            .ToList();
+
+        if (!string.IsNullOrWhiteSpace(model.InvoiceNumber))
+        {
+            var duplicateCheck = await CheckExistingInvoiceConflictAsync(
                 profileId,
                 model.InvoiceNumber,
+                model.DistributorName,
+                model.InvoiceDate,
                 excludingImportId: import.ImportId,
-                cancellationToken: cancellationToken))
-        {
-            model.ErrorMessage =
-                $"Duplicate invoice detected. Invoice No. '{model.InvoiceNumber}' has already been scanned and saved. No stock was changed.";
-            ModelState.AddModelError(nameof(model.InvoiceNumber), model.ErrorMessage);
-            return View("Review", model);
+                cancellationToken);
+
+            if (duplicateCheck.IsExactDuplicate)
+            {
+                model.ErrorMessage = duplicateCheck.Message;
+                ModelState.AddModelError(nameof(model.InvoiceNumber), model.ErrorMessage!);
+                return View("Review", model);
+            }
+
+            model.InvoiceNumberReuseWarning = duplicateCheck.ReviewWarning;
+            if (!string.IsNullOrWhiteSpace(duplicateCheck.ReviewWarning) &&
+                !model.ConfirmInvoiceNumberReuse)
+            {
+                model.InvoiceNumberReuseWarning = duplicateCheck.ReviewWarning;
+                model.ErrorMessage = "Please confirm that you checked the supplier and invoice date before saving.";
+                return View("Review", model);
+            }
         }
 
         if (model.TotalAmount is < 0m or > 999_999_999_999m)
@@ -1391,6 +1718,26 @@ public sealed class InvoiceCaptureController : Controller
             })
             .ToList();
 
+        var pageFileNames = import.Pages
+            .OrderBy(page => page.PageNumber)
+            .Select(page => page.OriginalFileName)
+            .Where(name => !string.IsNullOrWhiteSpace(name))
+            .ToList();
+
+        var pageCount = import.Pages.Count > 0
+            ? import.Pages.Count
+            : (!string.IsNullOrWhiteSpace(import.StoragePath) ? 1 : 0);
+
+        var duplicateCheck = !isSavedImport && !string.IsNullOrWhiteSpace(import.InvoiceNumber)
+            ? await CheckExistingInvoiceConflictAsync(
+                import.ProfileId,
+                import.InvoiceNumber,
+                import.DistributorName,
+                import.InvoiceDate,
+                excludingImportId: import.ImportId,
+                cancellationToken)
+            : new InvoiceDuplicateCheck(false, null, null);
+
         return new InvoiceReviewViewModel
         {
             ImportId = import.ImportId,
@@ -1403,6 +1750,11 @@ public sealed class InvoiceCaptureController : Controller
             OcrConfidence = import.OcrConfidence,
             Status = import.Status,
             ErrorMessage = import.ErrorMessage,
+            PageCount = pageCount,
+            PageFileNames = pageFileNames.Count > 0
+                ? pageFileNames
+                : (!string.IsNullOrWhiteSpace(import.StoragePath) ? [import.OriginalFileName] : []),
+            InvoiceNumberReuseWarning = duplicateCheck.ReviewWarning,
             Items = items
         };
     }
@@ -1614,28 +1966,34 @@ public sealed class InvoiceCaptureController : Controller
     {
         var expiredDrafts = await _dbContext.InvoiceImports
             .AsNoTracking()
+            .Include(item => item.Pages)
             .Where(item =>
                 item.ProfileId == profileId &&
                 item.Status == "draft" &&
                 item.CreatedAt < olderThanUtc)
-            .Select(item => new { item.ImportId, item.StoragePath })
             .ToListAsync(cancellationToken);
 
         foreach (var expiredDraft in expiredDrafts)
         {
-            if (string.IsNullOrWhiteSpace(expiredDraft.StoragePath))
-                continue;
+            var storagePaths = expiredDraft.Pages
+                .Select(page => page.StoragePath)
+                .Append(expiredDraft.StoragePath)
+                .Where(path => !string.IsNullOrWhiteSpace(path))
+                .Distinct(StringComparer.Ordinal);
 
-            try
+            foreach (var storagePath in storagePaths)
             {
-                await _storageService.DeleteAsync(expiredDraft.StoragePath, cancellationToken);
-            }
-            catch (Exception storageCleanupException)
-            {
-                _logger.LogWarning(
-                    storageCleanupException,
-                    "Could not remove stored scan for expired invoice draft {ImportId}.",
-                    expiredDraft.ImportId);
+                try
+                {
+                    await _storageService.DeleteAsync(storagePath!, cancellationToken);
+                }
+                catch (Exception storageCleanupException)
+                {
+                    _logger.LogWarning(
+                        storageCleanupException,
+                        "Could not remove stored invoice page for expired draft {ImportId}.",
+                        expiredDraft.ImportId);
+                }
             }
         }
 
@@ -1649,6 +2007,11 @@ public sealed class InvoiceCaptureController : Controller
 
     private bool TryGetProfileId(out long profileId) =>
         long.TryParse(HttpContext.Session.GetString("ProfileId"), out profileId);
+
+    private sealed record InvoiceDuplicateCheck(
+        bool IsExactDuplicate,
+        string? Message,
+        string? ReviewWarning);
 
     private sealed record AggregatedStockRow(
         InvoiceReviewItemViewModel FirstItem,

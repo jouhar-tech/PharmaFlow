@@ -1141,3 +1141,15 @@ body.pharma-camera-open {
         min-width: 100px;
     }
 }
+
+
+/* Guidance for capturing multiple pages as one supplier invoice. */
+.pharma-camera-page-hint {
+    max-width: 34rem;
+    margin: .25rem auto .75rem;
+    padding: 0 .8rem;
+    color: #64748b;
+    font-size: .78rem;
+    line-height: 1.4;
+    text-align: center;
+}

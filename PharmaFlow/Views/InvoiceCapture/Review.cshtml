@@ -16,6 +16,13 @@
             <a asp-controller="InvoiceCapture" asp-action="BatchReview" class="btn btn-light border">Pending invoices</a>
             @if (canEdit)
             {
+                <a asp-controller="Home"
+                   asp-action="Index"
+                   asp-route-appendInvoiceId="@Model.ImportId"
+                   asp-route-appendInvoicePageCount="@Model.PageCount"
+                   class="btn btn-outline-primary">
+                    Add another page
+                </a>
                 <form asp-controller="InvoiceCapture"
                       asp-action="Cancel"
                       method="post"
@@ -47,7 +54,7 @@
     {
         <div class="invoice-review-alert invoice-review-alert-success" role="status">
             <strong data-i18n="invoiceSaved">Invoice stock saved</strong>
-            <span data-i18n="invoiceSavedDescription">The approved rows were added to your inventory. The original invoice image is not stored.</span>
+            <span data-i18n="invoiceSavedDescription">The approved rows were added to your inventory. The original invoice pages are retained securely with this record.</span>
         </div>
     }
 
@@ -84,6 +91,14 @@
             <span data-i18n="rowsDetected">Rows detected</span>
             <strong>@Model.Items.Count(item => !item.Removed)</strong>
         </div>
+        <div>
+            <span>Captured scans / pages</span>
+            <strong>@Model.PageCount</strong>
+            @if (Model.PageFileNames.Count > 0)
+            {
+                <small>@string.Join(", ", Model.PageFileNames)</small>
+            }
+        </div>
     </section>
 
     @if (canEdit)
@@ -102,6 +117,18 @@
                 </div>
                 <button type="button" class="btn btn-outline-secondary" id="invoiceAddRow" data-i18n="addRow">Add row</button>
             </div>
+
+            @if (!string.IsNullOrWhiteSpace(Model.InvoiceNumberReuseWarning))
+            {
+                <div class="alert alert-warning mt-3" role="alert">
+                    <strong>Possible duplicate invoice number</strong>
+                    <p class="mb-2">@Model.InvoiceNumberReuseWarning</p>
+                    <label class="d-flex align-items-start gap-2 mb-0">
+                        <input asp-for="ConfirmInvoiceNumberReuse" class="form-check-input mt-1" />
+                        <span>I checked the supplier and invoice date. This is a different invoice and it is safe to continue.</span>
+                    </label>
+                </div>
+            }
 
             <section class="invoice-review-purchase-meta">
                 <div>
