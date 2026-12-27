@@ -257,33 +257,15 @@
         <section class="home-mobile-quick-actions" aria-labelledby="homeQuickActionsHeading">
             <h2 id="homeQuickActionsHeading" data-i18n="quickActions">Quick Actions</h2>
             <div class="home-mobile-quick-actions-grid">
-                @if (isSubscriptionRestricted)
-                {
-                    <a class="home-mobile-quick-action" asp-controller="Profile" asp-action="UnlimitedPlan" aria-label="Upgrade your plan to add stock">
-                        <span class="home-mobile-action-icon">
-                            <svg viewBox="0 0 64 64"><rect x="12" y="11" width="33" height="39" rx="4"/><rect x="20" y="19" width="33" height="39" rx="4"/><path d="M28 28h16M28 35h13M37 48v-9M33 43l4-4 4 4"/></svg>
-                        </span>
-                        <strong data-i18n="addStock">Add Stock</strong>
-                    </a>
-                    <button type="button"
-                            class="home-mobile-quick-action"
-                            id="dashboardMobileScanInvoiceTrigger"
-                            aria-label="Scan supplier invoice">
-                        <span class="home-mobile-action-icon">
-                            <svg viewBox="0 0 64 64"><path d="M17 9h30v46H17zM24 20h16M24 28h16M24 36h9"/><path d="M43 43v12M37 49h12"/></svg>
-                        </span>
-                        <strong>Scan Invoice</strong>
-                    </button>
-                }
-                else
-                {
-                    <button type="button" class="home-mobile-quick-action inventory-add-item-trigger" aria-haspopup="dialog" aria-controls="inventoryAddItemModal">
-                        <span class="home-mobile-action-icon">
-                            <svg viewBox="0 0 64 64"><rect x="12" y="11" width="33" height="39" rx="4"/><rect x="20" y="19" width="33" height="39" rx="4"/><path d="M28 28h16M28 35h13M37 48v-9M33 43l4-4 4 4"/></svg>
-                        </span>
-                        <strong data-i18n="addStock">Add Stock</strong>
-                    </button>
-                }
+                <button type="button"
+                        class="home-mobile-quick-action inventory-add-item-trigger"
+                        aria-haspopup="dialog"
+                        aria-controls="inventoryAddItemModal">
+                    <span class="home-mobile-action-icon">
+                        <svg viewBox="0 0 64 64"><rect x="12" y="11" width="33" height="39" rx="4"/><rect x="20" y="19" width="33" height="39" rx="4"/><path d="M28 28h16M28 35h13M37 48v-9M33 43l4-4 4 4"/></svg>
+                    </span>
+                    <strong data-i18n="addStock">Add Stock</strong>
+                </button>
 
                 <a class="home-mobile-quick-action" asp-controller="Billing" asp-action="Create">
                     <span class="home-mobile-action-icon">
@@ -486,39 +468,17 @@
             </div>
 
             <div class="home-desktop-action-grid">
-                @if (isSubscriptionRestricted)
-                {
-                    <a class="home-desktop-action home-desktop-action-stock" asp-controller="Profile" asp-action="UnlimitedPlan" aria-label="Upgrade your plan to add stock">
-                        <span class="home-desktop-action-icon" aria-hidden="true">＋</span>
-                        <span>
-                            <strong data-i18n="addStock">Add Stock</strong>
-                            <small>Upgrade your plan to add stock</small>
-                        </span>
-                        <span class="home-desktop-action-arrow" aria-hidden="true">›</span>
-                    </a>
-                    <button type="button"
-                            class="home-desktop-action"
-                            id="dashboardDesktopScanInvoiceTrigger"
-                            aria-label="Scan supplier invoice">
-                        <span class="home-desktop-action-icon" aria-hidden="true">▤</span>
-                        <span>
-                            <strong>Scan Invoice</strong>
-                            <small>Capture multiple pages and review the invoice</small>
-                        </span>
-                        <span class="home-desktop-action-arrow" aria-hidden="true">›</span>
-                    </button>
-                }
-                else
-                {
-                    <button type="button" class="home-desktop-action home-desktop-action-stock inventory-add-item-trigger" aria-haspopup="dialog" aria-controls="inventoryAddItemModal">
-                        <span class="home-desktop-action-icon" aria-hidden="true">＋</span>
-                        <span>
-                            <strong data-i18n="addStock">Add Stock</strong>
-                            <small>Choose how to add products or import an invoice</small>
-                        </span>
-                        <span class="home-desktop-action-arrow" aria-hidden="true">›</span>
-                    </button>
-                }
+                <button type="button"
+                        class="home-desktop-action home-desktop-action-stock inventory-add-item-trigger"
+                        aria-haspopup="dialog"
+                        aria-controls="inventoryAddItemModal">
+                    <span class="home-desktop-action-icon" aria-hidden="true">＋</span>
+                    <span>
+                        <strong data-i18n="addStock">Add Stock</strong>
+                        <small>Choose how to add products or import an invoice</small>
+                    </span>
+                    <span class="home-desktop-action-arrow" aria-hidden="true">›</span>
+                </button>
 
                 <a class="home-desktop-action home-desktop-action-bill" asp-controller="Billing" asp-action="Create">
                     <span class="home-desktop-action-icon" aria-hidden="true">₹</span>
@@ -549,10 +509,7 @@
 </div>
 
 
-@if (!isSubscriptionRestricted)
-{
-    @await Html.PartialAsync("_InventoryAddItemOptions")
-}
+@await Html.PartialAsync("_InventoryAddItemOptions")
 
 @section Scripts {
     <script src="~/js/invoice-capture.js" asp-append-version="true"></script>
