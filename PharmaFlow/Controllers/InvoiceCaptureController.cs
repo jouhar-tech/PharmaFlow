@@ -926,6 +926,9 @@ public sealed class InvoiceCaptureController : Controller
                 SourceType = item.SourceType,
                 OcrConfidence = item.OcrConfidence,
                 ItemCount = item.Items.Count,
+                PageCount = item.Pages.Count > 0
+                    ? item.Pages.Count
+                    : (!string.IsNullOrWhiteSpace(item.StoragePath) ? 1 : 0),
                 Status = item.Status
             })
             .ToListAsync(cancellationToken);
@@ -959,6 +962,7 @@ public sealed class InvoiceCaptureController : Controller
         var import = await _dbContext.InvoiceImports
             .AsNoTracking()
             .Include(item => item.Items.OrderBy(row => row.RowNumber))
+            .Include(item => item.Pages.OrderBy(page => page.PageNumber))
             .FirstOrDefaultAsync(
                 item => item.ImportId == id && item.ProfileId == profileId,
                 cancellationToken);
@@ -978,6 +982,7 @@ public sealed class InvoiceCaptureController : Controller
             return Unauthorized();
 
         var import = await _dbContext.InvoiceImports
+            .Include(item => item.Pages)
             .FirstOrDefaultAsync(
                 item => item.ImportId == id && item.ProfileId == profileId,
                 cancellationToken);
@@ -992,22 +997,27 @@ public sealed class InvoiceCaptureController : Controller
             return RedirectToAction(nameof(Review), new { id = import.ImportId });
         }
 
-        if (!string.IsNullOrWhiteSpace(import.StoragePath))
+        var storagePaths = import.Pages
+            .Select(page => page.StoragePath)
+            .Append(import.StoragePath)
+            .Where(path => !string.IsNullOrWhiteSpace(path))
+            .Distinct(StringComparer.Ordinal)
+            .ToList();
+
+        try
         {
-            try
-            {
-                await _storageService.DeleteAsync(import.StoragePath, cancellationToken);
-            }
-            catch (Exception storageException)
-            {
-                _logger.LogError(
-                    storageException,
-                    "Could not delete stored scan for cancelled invoice draft {ImportId}.",
-                    import.ImportId);
-                TempData["InvoiceActionError"] =
-                    "The scanned invoice file could not be deleted. The draft was kept; please try cancelling again.";
-                return RedirectToAction(nameof(Review), new { id = import.ImportId });
-            }
+            foreach (var storagePath in storagePaths)
+                await _storageService.DeleteAsync(storagePath!, cancellationToken);
+        }
+        catch (Exception storageException)
+        {
+            _logger.LogError(
+                storageException,
+                "Could not delete all stored pages for cancelled invoice draft {ImportId}.",
+                import.ImportId);
+            TempData["InvoiceActionError"] =
+                "One or more scanned invoice pages could not be deleted. The draft was kept; please try cancelling again.";
+            return RedirectToAction(nameof(Review), new { id = import.ImportId });
         }
 
         try
@@ -1641,6 +1651,26 @@ public sealed class InvoiceCaptureController : Controller
             })
             .ToList();
 
+        var pageFileNames = import.Pages
+            .OrderBy(page => page.PageNumber)
+            .Select(page => page.OriginalFileName)
+            .Where(name => !string.IsNullOrWhiteSpace(name))
+            .ToList();
+
+        var pageCount = import.Pages.Count > 0
+            ? import.Pages.Count
+            : (!string.IsNullOrWhiteSpace(import.StoragePath) ? 1 : 0);
+
+        var duplicateCheck = !isSavedImport && !string.IsNullOrWhiteSpace(import.InvoiceNumber)
+            ? await CheckSavedInvoiceDuplicateAsync(
+                import.ProfileId,
+                import.InvoiceNumber,
+                import.DistributorName,
+                import.InvoiceDate,
+                excludingImportId: import.ImportId,
+                cancellationToken)
+            : new InvoiceDuplicateCheck(false, null, null);
+
         return new InvoiceReviewViewModel
         {
             ImportId = import.ImportId,
@@ -1653,6 +1683,11 @@ public sealed class InvoiceCaptureController : Controller
             OcrConfidence = import.OcrConfidence,
             Status = import.Status,
             ErrorMessage = import.ErrorMessage,
+            PageCount = pageCount,
+            PageFileNames = pageFileNames.Count > 0
+                ? pageFileNames
+                : (!string.IsNullOrWhiteSpace(import.StoragePath) ? [import.OriginalFileName] : []),
+            InvoiceNumberReuseWarning = duplicateCheck.ReviewWarning,
             Items = items
         };
     }
@@ -1864,28 +1899,34 @@ public sealed class InvoiceCaptureController : Controller
     {
         var expiredDrafts = await _dbContext.InvoiceImports
             .AsNoTracking()
+            .Include(item => item.Pages)
             .Where(item =>
                 item.ProfileId == profileId &&
                 item.Status == "draft" &&
                 item.CreatedAt < olderThanUtc)
-            .Select(item => new { item.ImportId, item.StoragePath })
             .ToListAsync(cancellationToken);
 
         foreach (var expiredDraft in expiredDrafts)
         {
-            if (string.IsNullOrWhiteSpace(expiredDraft.StoragePath))
-                continue;
+            var storagePaths = expiredDraft.Pages
+                .Select(page => page.StoragePath)
+                .Append(expiredDraft.StoragePath)
+                .Where(path => !string.IsNullOrWhiteSpace(path))
+                .Distinct(StringComparer.Ordinal);
 
-            try
+            foreach (var storagePath in storagePaths)
             {
-                await _storageService.DeleteAsync(expiredDraft.StoragePath, cancellationToken);
-            }
-            catch (Exception storageCleanupException)
-            {
-                _logger.LogWarning(
-                    storageCleanupException,
-                    "Could not remove stored scan for expired invoice draft {ImportId}.",
-                    expiredDraft.ImportId);
+                try
+                {
+                    await _storageService.DeleteAsync(storagePath!, cancellationToken);
+                }
+                catch (Exception storageCleanupException)
+                {
+                    _logger.LogWarning(
+                        storageCleanupException,
+                        "Could not remove stored invoice page for expired draft {ImportId}.",
+                        expiredDraft.ImportId);
+                }
             }
         }
 
