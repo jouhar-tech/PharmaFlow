@@ -63,6 +63,7 @@
         let retryFiles = [];
         let pendingImportIds = [];
         let appendToImportId = null;
+        let appendToImportPageCount = 0;
         let retryAppendToImportId = null;
         let retryAsInvoicePages = false;
 
@@ -81,10 +82,10 @@
 
         const updateCameraCaptureUi = () => {
             const count = cameraFiles.length;
-            const remaining = Math.max(0, MAX_CAMERA_FILES - count);
+            const remaining = Math.max(0, MAX_CAMERA_FILES - appendToImportPageCount - count);
 
             if (cameraPage)
-                cameraPage.textContent = "Page " + (count + 1);
+                cameraPage.textContent = "Page " + (appendToImportPageCount + count + 1);
 
             if (cameraPageHint) {
                 cameraPageHint.textContent = appendToImportId
@@ -209,8 +210,8 @@
 
         const captureCameraPhoto = async () => {
             if (!cameraVideo?.videoWidth || !cameraVideo?.videoHeight) return;
-            if (cameraFiles.length >= MAX_CAMERA_FILES) {
-                alert("You can scan up to 20 invoices at a time.");
+            if (appendToImportPageCount + cameraFiles.length >= MAX_CAMERA_FILES) {
+                alert("One supplier invoice can contain up to 20 captured pages.");
                 return;
             }
 
@@ -1067,7 +1068,11 @@
                 );
 
                 if (images.length > 0) {
-                    cameraFiles.push(...images.slice(0, Math.max(0, MAX_CAMERA_FILES - cameraFiles.length)));
+                    const remainingPageSlots = Math.max(
+                        0,
+                        MAX_CAMERA_FILES - appendToImportPageCount - cameraFiles.length
+                    );
+                    cameraFiles.push(...images.slice(0, remainingPageSlots));
                     updateCameraCaptureUi();
                 }
 
@@ -1103,6 +1108,7 @@
 
         cameraClose?.addEventListener("click", () => {
             appendToImportId = null;
+            appendToImportPageCount = 0;
             closeCamera(true);
         });
         cameraGallery?.addEventListener("click", () => {
@@ -1156,6 +1162,7 @@
         document.addEventListener("keydown", event => {
             if (event.key === "Escape" && !cameraModal?.hasAttribute("hidden")) {
                 appendToImportId = null;
+                appendToImportPageCount = 0;
                 closeCamera(true);
                 clearCapturedInvoiceFiles();
                 return;
@@ -1170,10 +1177,15 @@
         });
 
         // Allow the Review page to append more photographs to the same invoice draft.
-        const appendInvoiceParam = new URLSearchParams(window.location.search).get("appendInvoiceId");
+        const appendInvoiceParams = new URLSearchParams(window.location.search);
+        const appendInvoiceParam = appendInvoiceParams.get("appendInvoiceId");
         const parsedAppendInvoiceId = Number(appendInvoiceParam);
+        const parsedAppendPageCount = Number(appendInvoiceParams.get("appendInvoicePageCount"));
         if (Number.isSafeInteger(parsedAppendInvoiceId) && parsedAppendInvoiceId > 0) {
             appendToImportId = parsedAppendInvoiceId;
+            appendToImportPageCount = Number.isSafeInteger(parsedAppendPageCount) && parsedAppendPageCount > 0
+                ? Math.min(parsedAppendPageCount, MAX_CAMERA_FILES)
+                : 0;
             updateCameraCaptureUi();
             window.setTimeout(() => {
                 openCamera();
