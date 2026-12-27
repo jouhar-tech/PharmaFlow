@@ -1153,6 +1153,7 @@ public sealed class InvoiceCaptureController : Controller
                 return View("Review", model);
             }
 
+            model.InvoiceNumberReuseWarning = duplicateCheck.ReviewWarning;
             if (!string.IsNullOrWhiteSpace(duplicateCheck.ReviewWarning) &&
                 !model.ConfirmInvoiceNumberReuse)
             {
