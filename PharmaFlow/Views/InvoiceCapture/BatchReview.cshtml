@@ -67,7 +67,7 @@
                                 {
                                     <text> · @invoice.InvoiceDate.Value.ToString("dd MMM yyyy")</text>
                                 }
-                                · @invoice.SourceType · OCR @invoice.OcrConfidence.ToString("0")%
+                                · @invoice.SourceType · @invoice.PageCount page(s) · OCR @invoice.OcrConfidence.ToString("0")%
                             </small>
                         </div>
 
@@ -93,7 +93,7 @@
 
             <section class="invoice-batch-review-note">
                 <strong>Review every invoice before saving stock.</strong>
-                <span>Each scan is a separate draft. Review and save the correct invoices; cancel any unwanted scan. Nothing changes in stock until you select Save Stock.</span>
+                <span>Each supplier invoice appears once, even when it contains multiple captured pages. Review the combined product rows; nothing changes in stock until you select Save Stock.</span>
             </section>
         }
     </main>
