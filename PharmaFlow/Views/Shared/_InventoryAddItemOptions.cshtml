@@ -113,7 +113,9 @@
     scanInvoice?.addEventListener("click", () => setOpen(false));
     uploadInvoice?.addEventListener("click", () => setOpen(false));
 
-    document.addEventListener("keydown", event => {
+    // Keep the Escape handler on the modal itself so a cached, detached
+    // page cannot leave an active document-level handler behind.
+    modal.addEventListener("keydown", event => {
         if (event.key === "Escape" && !modal.hidden)
             setOpen(false);
     });
