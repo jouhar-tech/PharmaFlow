@@ -683,15 +683,17 @@ public sealed class InvoiceCaptureController : Controller
         }
     }
 
-    private async Task<bool> IsInvoiceNumberAlreadySavedAsync(
+    private async Task<InvoiceDuplicateCheck> CheckSavedInvoiceDuplicateAsync(
         long profileId,
         string invoiceNumber,
+        string? distributorName,
+        DateOnly? invoiceDate,
         long? excludingImportId,
         CancellationToken cancellationToken)
     {
-        var normalizedInvoiceNumber = invoiceNumber.Trim().ToUpperInvariant();
+        var normalizedInvoiceNumber = NormalizeKey(invoiceNumber);
         if (normalizedInvoiceNumber.Length == 0)
-            return false;
+            return new InvoiceDuplicateCheck(false, null, null);
 
         var query = _dbContext.InvoiceImports
             .AsNoTracking()
@@ -704,7 +706,53 @@ public sealed class InvoiceCaptureController : Controller
         if (excludingImportId.HasValue)
             query = query.Where(existing => existing.ImportId != excludingImportId.Value);
 
-        return await query.AnyAsync(cancellationToken);
+        var candidates = await query
+            .Select(existing => new
+            {
+                existing.DistributorName,
+                existing.InvoiceDate
+            })
+            .ToListAsync(cancellationToken);
+
+        var normalizedSupplier = NormalizeKey(distributorName);
+        string? reviewWarning = null;
+
+        foreach (var candidate in candidates)
+        {
+            var savedSupplier = NormalizeKey(candidate.DistributorName);
+
+            // A supplier can reuse the same invoice number as another supplier.
+            // When both supplier names are known and differ, this is not a duplicate.
+            if (!string.IsNullOrWhiteSpace(normalizedSupplier) &&
+                !string.IsNullOrWhiteSpace(savedSupplier) &&
+                !string.Equals(normalizedSupplier, savedSupplier, StringComparison.OrdinalIgnoreCase))
+            {
+                continue;
+            }
+
+            var sameSupplierKnown =
+                !string.IsNullOrWhiteSpace(normalizedSupplier) &&
+                !string.IsNullOrWhiteSpace(savedSupplier);
+
+            var sameDateKnown =
+                invoiceDate.HasValue &&
+                candidate.InvoiceDate.HasValue &&
+                invoiceDate.Value == candidate.InvoiceDate.Value;
+
+            if (sameSupplierKnown && sameDateKnown)
+            {
+                return new InvoiceDuplicateCheck(
+                    true,
+                    "This invoice number from the same supplier and invoice date has already been saved. Saving it again could duplicate stock.",
+                    null);
+            }
+
+            reviewWarning = sameSupplierKnown
+                ? "A saved invoice from this supplier uses the same invoice number but has a different or missing invoice date. Verify that this is a separate invoice before saving."
+                : "A saved invoice uses this invoice number, but the supplier or date could not be compared confidently. Verify the invoice details before saving.";
+        }
+
+        return new InvoiceDuplicateCheck(false, null, reviewWarning);
     }
 
     private static string BuildVisionRawLine(InvoiceVisionItem item) =>
@@ -1000,6 +1048,7 @@ public sealed class InvoiceCaptureController : Controller
 
         var import = await _dbContext.InvoiceImports
             .Include(item => item.Items)
+            .Include(item => item.Pages)
             .FirstOrDefaultAsync(
                 item => item.ImportId == model.ImportId && item.ProfileId == profileId,
                 cancellationToken);
@@ -1014,17 +1063,34 @@ public sealed class InvoiceCaptureController : Controller
         model.DistributorName = CleanMetadata(model.DistributorName, 200) ?? string.Empty;
         model.InvoiceNumber = CleanMetadata(model.InvoiceNumber, 100) ?? string.Empty;
 
-        if (!string.IsNullOrWhiteSpace(model.InvoiceNumber) &&
-            await IsInvoiceNumberAlreadySavedAsync(
+        model.PageCount = import.Pages.Count > 0
+            ? import.Pages.Count
+            : (!string.IsNullOrWhiteSpace(import.StoragePath) ? 1 : 0);
+
+        if (!string.IsNullOrWhiteSpace(model.InvoiceNumber))
+        {
+            var duplicateCheck = await CheckSavedInvoiceDuplicateAsync(
                 profileId,
                 model.InvoiceNumber,
+                model.DistributorName,
+                model.InvoiceDate,
                 excludingImportId: import.ImportId,
-                cancellationToken: cancellationToken))
-        {
-            model.ErrorMessage =
-                $"Duplicate invoice detected. Invoice No. '{model.InvoiceNumber}' has already been scanned and saved. No stock was changed.";
-            ModelState.AddModelError(nameof(model.InvoiceNumber), model.ErrorMessage);
-            return View("Review", model);
+                cancellationToken);
+
+            if (duplicateCheck.IsExactDuplicate)
+            {
+                model.ErrorMessage = duplicateCheck.Message;
+                ModelState.AddModelError(nameof(model.InvoiceNumber), model.ErrorMessage!);
+                return View("Review", model);
+            }
+
+            if (!string.IsNullOrWhiteSpace(duplicateCheck.ReviewWarning) &&
+                !model.ConfirmInvoiceNumberReuse)
+            {
+                model.InvoiceNumberReuseWarning = duplicateCheck.ReviewWarning;
+                model.ErrorMessage = "Please confirm that you checked the supplier and invoice date before saving.";
+                return View("Review", model);
+            }
         }
 
         if (model.TotalAmount is < 0m or > 999_999_999_999m)
@@ -1833,6 +1899,11 @@ public sealed class InvoiceCaptureController : Controller
 
     private bool TryGetProfileId(out long profileId) =>
         long.TryParse(HttpContext.Session.GetString("ProfileId"), out profileId);
+
+    private sealed record InvoiceDuplicateCheck(
+        bool IsExactDuplicate,
+        string? Message,
+        string? ReviewWarning);
 
     private sealed record AggregatedStockRow(
         InvoiceReviewItemViewModel FirstItem,
