@@ -1,4 +1,7 @@
 @* Shared Add Stock options sheet used by both Dashboard and Stocks. *@
+@{
+    var isSubscriptionRestricted = ViewData["SubscriptionAccessRestricted"] is true;
+}
 <div class="inventory-add-item-modal" id="inventoryAddItemModal" hidden>
     <div class="inventory-add-item-backdrop" id="inventoryAddItemBackdrop"></div>
     <section class="inventory-add-item-panel"
@@ -8,8 +11,16 @@
         <header class="inventory-add-item-panel-header">
             <div>
                 <span class="inventory-add-item-eyebrow" data-i18n="addItemButton">Add Item</span>
-                <h2 id="inventoryAddItemTitle" data-i18n="addItemModalTitle">How would you like to add an item?</h2>
-                <p data-i18n="addItemModalDescription">Choose the quickest way to add a product or stock to your inventory.</p>
+                @if (isSubscriptionRestricted)
+                {
+                    <h2 id="inventoryAddItemTitle">Scan or upload a supplier invoice</h2>
+                    <p>Review invoice details now. Adding products to stock requires an active subscription.</p>
+                }
+                else
+                {
+                    <h2 id="inventoryAddItemTitle" data-i18n="addItemModalTitle">How would you like to add an item?</h2>
+                    <p data-i18n="addItemModalDescription">Choose the quickest way to add a product or stock to your inventory.</p>
+                }
             </div>
             <button type="button"
                     class="inventory-add-item-close"
@@ -18,7 +29,9 @@
         </header>
 
         <div class="inventory-add-item-options">
-            <a asp-controller="Inventory" asp-action="AddItem" class="inventory-add-item-option inventory-option-custom">
+            @if (!isSubscriptionRestricted)
+            {
+                <a asp-controller="Inventory" asp-action="AddItem" class="inventory-add-item-option inventory-option-custom">
                 <span class="inventory-add-item-option-icon" aria-hidden="true">
                     <svg viewBox="0 0 24 24" fill="none"><path d="M12 5v14M5 12h14"/><rect x="3.5" y="3.5" width="17" height="17" rx="4"/></svg>
                 </span>
@@ -27,9 +40,9 @@
                     <small data-i18n="addCustomProductHint">Create a product manually and enter its stock details.</small>
                 </span>
                 <span class="inventory-add-item-option-arrow" aria-hidden="true">›</span>
-            </a>
+                </a>
 
-            <a asp-controller="Inventory" asp-action="SearchProducts" class="inventory-add-item-option inventory-option-search">
+                <a asp-controller="Inventory" asp-action="SearchProducts" class="inventory-add-item-option inventory-option-search">
                 <span class="inventory-add-item-option-icon" aria-hidden="true">
                     <svg viewBox="0 0 24 24" fill="none"><circle cx="10.8" cy="10.8" r="6.3"/><path d="m16 16 4.5 4.5"/><path d="M8 10.8h5.6M10.8 8v5.6"/></svg>
                 </span>
@@ -38,7 +51,8 @@
                     <small data-i18n="searchProductAllHint">Find medicines, cosmetics and other products that are not currently in your inventory.</small>
                 </span>
                 <span class="inventory-add-item-option-arrow" aria-hidden="true">›</span>
-            </a>
+                </a>
+            }
 
             <button type="button"
                     id="inventoryScanInvoiceTrigger"
