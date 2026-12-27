@@ -83,6 +83,8 @@
     const cancel = document.getElementById("inventoryAddItemCancel");
     const scanInvoice = document.getElementById("inventoryScanInvoiceTrigger");
     const uploadInvoice = document.getElementById("inventoryUploadInvoiceTrigger");
+    const openFromHomeScreenWidget =
+        new URLSearchParams(window.location.search).get("openAddStock") === "1";
 
     if (!modal || triggers.length === 0) return;
 
@@ -112,6 +114,21 @@
     cancel?.addEventListener("click", () => setOpen(false));
     scanInvoice?.addEventListener("click", () => setOpen(false));
     uploadInvoice?.addEventListener("click", () => setOpen(false));
+
+    // The Android home-screen widget already opens /Inventory/Index?openAddStock=1.
+    // Reuse this shared sheet so the widget can open the same options without an APK update.
+    if (openFromHomeScreenWidget) {
+        setOpen(true);
+
+        // Consume the one-time launch flag so refresh/back does not reopen the sheet.
+        const currentUrl = new URL(window.location.href);
+        currentUrl.searchParams.delete("openAddStock");
+        window.history.replaceState(
+            window.history.state,
+            document.title,
+            `${currentUrl.pathname}${currentUrl.search}${currentUrl.hash}`
+        );
+    }
 
 })();
 </script>
