@@ -91,6 +91,7 @@
             key,
             fragment: null,
             listeners: [],
+            listenersActive: false,
             bodyClasses: pageClasses(doc.body),
             title: doc.title,
             topbarText: topbar?.textContent || "",
@@ -147,11 +148,25 @@
         return result;
     };
 
-    const disposeListeners = view => {
-        if (!view) return;
+    const deactivateListeners = view => {
+        if (!view || !view.listenersActive) return;
         view.listeners.forEach(([target, type, handler, options]) => {
             target.removeEventListener(type, handler, options);
         });
+        view.listenersActive = false;
+    };
+
+    const activateListeners = view => {
+        if (!view || view.listenersActive) return;
+        view.listeners.forEach(([target, type, handler, options]) => {
+            target.addEventListener(type, handler, options);
+        });
+        view.listenersActive = true;
+    };
+
+    const disposeListeners = view => {
+        if (!view) return;
+        deactivateListeners(view);
         view.listeners = [];
     };
 
@@ -278,6 +293,7 @@
             });
         } finally {
             view.listeners = stopCapture();
+            view.listenersActive = true;
         }
 
         view.sources = null;
@@ -300,6 +316,8 @@
         const view = views.get(current);
         if (!view) return;
 
+        // Inactive cached pages must not keep global handlers listening.
+        deactivateListeners(view);
         view.fragment = document.createDocumentFragment();
         contentNodes().forEach(node => view.fragment.appendChild(node));
     };
@@ -347,7 +365,8 @@
 
         current = view.key;
         hideSkeleton();
-        runScripts(view);
+        if (view.sources) runScripts(view);
+        else activateListeners(view);
         window.pharmaFlowLanguage?.apply(window.pharmaFlowLanguage.get());
         markNavigation(view.key);
     };
@@ -619,7 +638,10 @@
         endPageScripts: () => {
             const view = views.get(current);
             const listeners = stopCapture();
-            if (view) view.listeners = listeners;
+            if (view) {
+                view.listeners = listeners;
+                view.listenersActive = true;
+            }
         }
     };
 })();
