@@ -17,6 +17,7 @@ public class ApplicationDbContext : DbContext, IDataProtectionKeyContext
     public DbSet<ProductCatalog> ProductCatalog => Set<ProductCatalog>();
     public DbSet<ProductBatch> ProductBatches => Set<ProductBatch>();
     public DbSet<InvoiceImport> InvoiceImports => Set<InvoiceImport>();
+    public DbSet<InvoiceImportPage> InvoiceImportPages => Set<InvoiceImportPage>();
     public DbSet<InvoiceImportItem> InvoiceImportItems => Set<InvoiceImportItem>();
     public DbSet<Staff> Staff => Set<Staff>();
     public DbSet<PushDeviceSubscription> PushDeviceSubscriptions => Set<PushDeviceSubscription>();
@@ -138,6 +139,29 @@ public class ApplicationDbContext : DbContext, IDataProtectionKeyContext
                 .WithOne(item => item.Import)
                 .HasForeignKey(item => item.ImportId)
                 .OnDelete(DeleteBehavior.Cascade);
+        });
+
+        modelBuilder.Entity<InvoiceImportPage>(entity =>
+        {
+            entity.ToTable("invoice_import_pages", "public");
+            entity.HasKey(page => page.InvoicePageId);
+            entity.Property(page => page.InvoicePageId).HasColumnName("invoice_page_id");
+            entity.Property(page => page.ImportId).HasColumnName("import_id");
+            entity.Property(page => page.PageNumber).HasColumnName("page_number");
+            entity.Property(page => page.OriginalFileName).HasColumnName("original_file_name");
+            entity.Property(page => page.StoragePath).HasColumnName("storage_path");
+            entity.Property(page => page.StorageContentType).HasColumnName("storage_content_type");
+            entity.Property(page => page.ContentSha256).HasColumnName("content_sha256");
+            entity.Property(page => page.CreatedAt).HasColumnName("created_at");
+            entity.Property(page => page.UpdatedAt).HasColumnName("updated_at");
+
+            entity.HasOne(page => page.Import)
+                .WithMany(import => import.Pages)
+                .HasForeignKey(page => page.ImportId)
+                .OnDelete(DeleteBehavior.Cascade);
+
+            entity.HasIndex(page => new { page.ImportId, page.PageNumber }).IsUnique();
+            entity.HasIndex(page => new { page.ImportId, page.ContentSha256 }).IsUnique();
         });
 
         modelBuilder.Entity<InvoiceImportItem>(entity =>
