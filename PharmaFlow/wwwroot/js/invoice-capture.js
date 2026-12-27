@@ -1073,6 +1073,9 @@
                         MAX_CAMERA_FILES - appendToImportPageCount - cameraFiles.length
                     );
                     cameraFiles.push(...images.slice(0, remainingPageSlots));
+                    if (images.length > remainingPageSlots) {
+                        alert("Only " + remainingPageSlots + " more page(s) can be added to this invoice.");
+                    }
                     updateCameraCaptureUi();
                 }
 
@@ -1115,6 +1118,11 @@
             if (cameraFiles.length > 0) {
                 cameraFiles.pop();
                 updateCameraCaptureUi();
+                return;
+            }
+
+            if (appendToImportPageCount >= MAX_CAMERA_FILES) {
+                alert("This invoice already has the maximum of 20 captured pages.");
                 return;
             }
 
