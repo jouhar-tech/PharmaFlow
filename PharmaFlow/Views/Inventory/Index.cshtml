@@ -10,9 +10,14 @@
     {
         <div class="inventory-action-success" role="status">@inventoryMessage</div>
         <script>
-            window.addEventListener("load", () => {
+            const refreshPharmaHexWidget = () => {
                 window.median?.nativebridge?.custom?.({ action: "pharmahexWidget.refresh" });
-            }, { once: true });
+            };
+            if (document.readyState === "complete") {
+                refreshPharmaHexWidget();
+            } else {
+                window.addEventListener("load", refreshPharmaHexWidget, { once: true });
+            }
         </script>
     }
     <header class="inventory-modern-header">
