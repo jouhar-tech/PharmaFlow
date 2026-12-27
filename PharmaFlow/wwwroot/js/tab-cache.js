@@ -125,8 +125,43 @@
 
         targets.forEach(target => {
             target.addEventListener = function (type, handler, options) {
-                capturedListeners.push([target, type, handler, options]);
-                EventTarget.prototype.addEventListener.call(target, type, handler, options);
+                const capture = typeof options === "boolean"
+                    ? options
+                    : Boolean(options && options.capture);
+                const existing = capturedListeners.find(record =>
+                    record.target === target &&
+                    record.type === type &&
+                    record.originalHandler === handler &&
+                    record.capture === capture);
+
+                if (existing) {
+                    EventTarget.prototype.addEventListener.call(target, type, existing.handler, options);
+                    return;
+                }
+
+                const once = Boolean(options && typeof options === "object" && options.once);
+                const record = {
+                    target,
+                    type,
+                    originalHandler: handler,
+                    capture,
+                    options,
+                    once,
+                    fired: false,
+                    handler
+                };
+
+                if (once) {
+                    record.handler = function (event) {
+                        record.fired = true;
+                        if (typeof handler === "function")
+                            return handler.call(this, event);
+                        return handler.handleEvent.call(handler, event);
+                    };
+                }
+
+                capturedListeners.push(record);
+                EventTarget.prototype.addEventListener.call(target, type, record.handler, options);
             };
         });
 
@@ -150,16 +185,17 @@
 
     const deactivateListeners = view => {
         if (!view || !view.listenersActive) return;
-        view.listeners.forEach(([target, type, handler, options]) => {
-            target.removeEventListener(type, handler, options);
+        view.listeners.forEach(record => {
+            record.target.removeEventListener(record.type, record.handler, record.options);
         });
         view.listenersActive = false;
     };
 
     const activateListeners = view => {
         if (!view || view.listenersActive) return;
-        view.listeners.forEach(([target, type, handler, options]) => {
-            target.addEventListener(type, handler, options);
+        view.listeners.forEach(record => {
+            if (record.once && record.fired) return;
+            record.target.addEventListener(record.type, record.handler, record.options);
         });
         view.listenersActive = true;
     };
