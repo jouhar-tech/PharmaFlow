@@ -1,4 +1,5 @@
 ﻿<!DOCTYPE html>
+@inject Microsoft.Extensions.Configuration.IConfiguration Configuration
 @{
     var businessName = Context.Session.GetString("BusinessName") ?? "PharmaHex";
     var isHomeDashboard = ViewContext.RouteData.Values["controller"]?.ToString() == "Home"
@@ -73,6 +74,30 @@
     var googlePhoneSetupRequired = Context.Session.GetString("GoogleProfileSetupRequired") == "true";
     var showMobileBottomNav = isAuthenticated && hasCompletedBusinessSetup && !googlePhoneSetupRequired;
 
+    // Keep the optimization limited to authenticated, unrestricted primary tabs.
+    // Expired subscriptions continue using the original navigation and server restrictions.
+    var tabCacheActive = showMobileBottomNav
+        && ViewData["SubscriptionAccessRestricted"] is not true
+        && Configuration.GetValue("Navigation:TabCache:Enabled", false);
+    var tabCacheTabs = Configuration.GetSection("Navigation:TabCache:Tabs").Get<string[]>()
+        ?? new[] { "dashboard", "stocks" };
+    var tabKey = isHomeDashboard ? "dashboard"
+        : isInventoryPage ? "stocks"
+        : isPurchasePage ? "purchase"
+        : isBillsPage ? "bills"
+        : isMorePage ? "more"
+        : "";
+    if (!tabCacheActive || !HttpMethods.IsGet(Context.Request.Method) || !tabCacheTabs.Contains(tabKey))
+    {
+        tabKey = "";
+    }
+
+    // ProfileId changes on branch switch; SupabaseUserId changes on account switch.
+    // Only a one-way hash is rendered, never raw session identifiers.
+    var tabCacheOwner = tabKey == "" ? "" : Convert.ToHexString(
+        System.Security.Cryptography.SHA256.HashData(System.Text.Encoding.UTF8.GetBytes(
+            $"{Context.Session.GetString("SupabaseUserId")}|{Context.Session.GetString("ProfileId")}|{Context.Session.GetString("UserRole")}")))[..16];
+
     var skeletonType = isHomeDashboard ? "dashboard"
         : (isInventoryDetailsPage || isBillDetailsPage || isCustomerDetailsPage || isBillingGeneratedPage) ? "detail"
         : (isBillingCreatePage || isStaffAddPage || isCustomerAddPage || isCustomerPaymentPage
@@ -121,7 +146,7 @@
     <link rel="stylesheet" href="~/PharmaFlow.styles.css" asp-append-version="true" />
     @await RenderSectionAsync("Styles", required: false)
 </head>
-<body data-pharmahex-authenticated="@(isAuthenticated ? "true" : "false")" class="@(isMedianApp ? "median-app " : "")@((isHomeDashboard ? "home-dashboard-page " : "") + (isExpiryProductsPage ? "expiry-products-page " : "") + (isInventoryPage ? "inventory-page " : "") + (isSlowMovingPage ? "slow-moving-page-body " : "") + (isMorePage ? "more-page " : "") + (isSettingsPage ? "settings-page-body " : "") + (isLowStockPage ? "low-stock-page " : "") + (isReorderPage ? "reorder-list-page-body " : "") + (isReportsPage ? "reports-page " : "") + (isStaffAddPage ? "staff-add-page " : "") + (isUnlimitedPlanPage ? "unlimited-plan-detail-page " : "") + (isFeedbackPage ? "feedback-page " : "") + (isBillingCreatePage ? "billing-create-page-body " : "") + (isBillingGeneratedPage ? "billing-generated-page-body " : "") + (isBillsPage ? "bills-page-body " : "") + (isBillDetailsPage ? "bill-details-page-body " : "") + (isCustomersPage ? "customer-management-page-body " : "") + (isCustomerAddPage ? "customer-form-page-body " : "") + (isCustomerDetailsPage ? "customer-details-page-body " : "") + (isCustomerPaymentPage ? "customer-payment-page-body " : "") + (isCustomerReminderPage ? "customer-reminder-page-body " : "") + (isInventoryDetailsPage ? "inventory-details-page-body " : "") + (isInventoryActionPage ? "inventory-action-page-body " : "") + (isPurchasePage ? "purchase-page-body " : "") + (isPurchaseDistributorPage ? "purchase-distributor-page-body " : "") + (isInvoiceReviewPage ? "invoice-review-page-body " : "") + (isAdminPage ? "admin-page-body " : "") + (isAccountProfilePage ? "account-profile-page-body " : "") + (isNotificationsPage ? "notifications-page-body " : ""))">
+<body data-pharmahex-authenticated="@(isAuthenticated ? "true" : "false")" data-pharmahex-owner="@tabCacheOwner" class="@(isMedianApp ? "median-app " : "")@((isHomeDashboard ? "home-dashboard-page " : "") + (isExpiryProductsPage ? "expiry-products-page " : "") + (isInventoryPage ? "inventory-page " : "") + (isSlowMovingPage ? "slow-moving-page-body " : "") + (isMorePage ? "more-page " : "") + (isSettingsPage ? "settings-page-body " : "") + (isLowStockPage ? "low-stock-page " : "") + (isReorderPage ? "reorder-list-page-body " : "") + (isReportsPage ? "reports-page " : "") + (isStaffAddPage ? "staff-add-page " : "") + (isUnlimitedPlanPage ? "unlimited-plan-detail-page " : "") + (isFeedbackPage ? "feedback-page " : "") + (isBillingCreatePage ? "billing-create-page-body " : "") + (isBillingGeneratedPage ? "billing-generated-page-body " : "") + (isBillsPage ? "bills-page-body " : "") + (isBillDetailsPage ? "bill-details-page-body " : "") + (isCustomersPage ? "customer-management-page-body " : "") + (isCustomerAddPage ? "customer-form-page-body " : "") + (isCustomerDetailsPage ? "customer-details-page-body " : "") + (isCustomerPaymentPage ? "customer-payment-page-body " : "") + (isCustomerReminderPage ? "customer-reminder-page-body " : "") + (isInventoryDetailsPage ? "inventory-details-page-body " : "") + (isInventoryActionPage ? "inventory-action-page-body " : "") + (isPurchasePage ? "purchase-page-body " : "") + (isPurchaseDistributorPage ? "purchase-distributor-page-body " : "") + (isInvoiceReviewPage ? "invoice-review-page-body " : "") + (isAdminPage ? "admin-page-body " : "") + (isAccountProfilePage ? "account-profile-page-body " : "") + (isNotificationsPage ? "notifications-page-body " : ""))">
     @if (ViewData["SubscriptionAccessRestricted"] is true)
     {
         <div class="subscription-restriction-banner" role="status">
@@ -225,7 +250,7 @@
 
             <div class="pharmaflow-connectivity-banner" id="pharmaflowConnectivityBanner" hidden role="status" aria-live="polite"></div>
 
-            <main role="main" class="app-content" id="pageContent" aria-busy="false">
+            <main role="main" class="app-content" id="pageContent" aria-busy="false" data-pharmahex-tab="@tabKey">
                 <div id="pageSkeleton" class="page-skeleton" data-page-type="@skeletonType" aria-hidden="true">
                     <div class="page-skeleton-inner">
                         <section class="page-skeleton-variant page-skeleton-dashboard">
@@ -710,6 +735,25 @@
             });
         })();
     </script>
+    @if (tabKey != "")
+    {
+        <script>
+            window.pharmaHexTabCacheConfig = {
+                tabs: @Html.Raw(System.Text.Json.JsonSerializer.Serialize(tabCacheTabs)),
+                staleAfterMs: @(Math.Max(5, Configuration.GetValue("Navigation:TabCache:RefreshAfterSeconds", 30)) * 1000),
+                maxAgeMs: @(Math.Max(60, Configuration.GetValue("Navigation:TabCache:MaxAgeSeconds", 600)) * 1000),
+                debug: @(Configuration.GetValue("Navigation:TabCache:Debug", false) ? "true" : "false")
+            };
+        </script>
+        <script src="~/js/tab-cache.js" asp-append-version="true"></script>
+        <script>window.PharmaHexTabCache?.beginPageScripts();</script>
+    }
+    <template id="pharmahexPageScriptsStart"></template>
     @await RenderSectionAsync("Scripts", required: false)
+    <template id="pharmahexPageScriptsEnd"></template>
+    @if (tabKey != "")
+    {
+        <script>window.PharmaHexTabCache?.endPageScripts();</script>
+    }
 </body>
 </html>
