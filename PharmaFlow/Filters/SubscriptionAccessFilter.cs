@@ -12,6 +12,8 @@ public sealed class SubscriptionAccessFilter : IAsyncActionFilter
         ("Billing", "SearchCatalog"),
         ("Inventory", "SearchProducts"),
         ("Inventory", "AddItem"),
+        ("InvoiceCapture", "Review"),
+        ("InvoiceCapture", "BatchReview"),
         ("Customers", "Create"),
         ("Customers", "CreateReminder"),
         ("Customers", "Payment"),
@@ -24,11 +26,6 @@ public sealed class SubscriptionAccessFilter : IAsyncActionFilter
     private static readonly HashSet<(string Controller, string Action)> AllowedPostActions =
     [
         ("Billing", "Generate"),
-        // Invoice scanning and draft review are allowed without an active plan.
-        // InvoiceCapture.Save remains blocked so expired users cannot change stock.
-        ("InvoiceCapture", "Parse"),
-        ("InvoiceCapture", "ParseWithVision"),
-        ("InvoiceCapture", "Cancel"),
         ("Profile", "RequestSubscription"),
         ("Branches", "Switch"),
         ("Account", "Login"),
