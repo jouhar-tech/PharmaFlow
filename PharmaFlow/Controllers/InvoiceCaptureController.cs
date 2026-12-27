@@ -445,6 +445,7 @@ public sealed class InvoiceCaptureController : Controller
                 return BadRequest(new { message = "The AI returned no usable invoice rows." });
 
             var totalItemCount = previousItemCount + newItems.Count;
+            var previousOcrConfidence = import.OcrConfidence;
             import.OcrConfidence = totalItemCount == 0
                 ? 0m
                 : ((import.OcrConfidence * previousItemCount) + incomingConfidenceTotal) / totalItemCount;
@@ -468,7 +469,6 @@ public sealed class InvoiceCaptureController : Controller
             var previousInvoiceDate = import.InvoiceDate;
             var previousTotalAmount = import.TotalAmount;
             var previousUpdatedAt = import.UpdatedAt;
-            var previousOcrConfidence = import.OcrConfidence;
 
             try
             {
