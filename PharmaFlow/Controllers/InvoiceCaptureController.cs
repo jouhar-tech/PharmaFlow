@@ -588,9 +588,7 @@ public sealed class InvoiceCaptureController : Controller
                     import.InvoiceDate = previousInvoiceDate;
                     import.TotalAmount = previousTotalAmount;
                     import.UpdatedAt = previousUpdatedAt;
-                    import.OcrConfidence = previousItemCount == 0
-                        ? 0m
-                        : previousOcrConfidence;
+                    import.OcrConfidence = previousOcrConfidence;
                 }
 
                 try
@@ -1076,6 +1074,10 @@ public sealed class InvoiceCaptureController : Controller
         model.PageCount = import.Pages.Count > 0
             ? import.Pages.Count
             : (!string.IsNullOrWhiteSpace(import.StoragePath) ? 1 : 0);
+        model.PageFileNames = import.Pages
+            .OrderBy(page => page.PageNumber)
+            .Select(page => page.OriginalFileName)
+            .ToList();
 
         if (!string.IsNullOrWhiteSpace(model.InvoiceNumber))
         {
