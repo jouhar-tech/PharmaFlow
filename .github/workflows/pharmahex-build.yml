@@ -36,6 +36,9 @@ jobs:
       - name: Check invoice capture JavaScript syntax
         run: node --check ./PharmaFlow/wwwroot/js/invoice-capture.js
 
+      - name: Check tab cache JavaScript syntax
+        run: node --check ./PharmaFlow/wwwroot/js/tab-cache.js
+
       - name: Check Create Bill inline JavaScript syntax
         run: |
           python - <<'PY'
