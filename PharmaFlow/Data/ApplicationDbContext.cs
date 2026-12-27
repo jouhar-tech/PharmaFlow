@@ -151,7 +151,7 @@ public class ApplicationDbContext : DbContext, IDataProtectionKeyContext
             entity.Property(page => page.OriginalFileName).HasColumnName("original_file_name");
             entity.Property(page => page.StoragePath).HasColumnName("storage_path");
             entity.Property(page => page.StorageContentType).HasColumnName("storage_content_type");
-            entity.Property(page => page.ContentSha256).HasColumnName("content_sha256");
+            entity.Property(page => page.ContentSha256).HasColumnName("content_sha256").HasMaxLength(64);
             entity.Property(page => page.CreatedAt).HasColumnName("created_at");
             entity.Property(page => page.UpdatedAt).HasColumnName("updated_at");
 
