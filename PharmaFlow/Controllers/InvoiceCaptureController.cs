@@ -307,6 +307,16 @@ public sealed class InvoiceCaptureController : Controller
                         message = "The detected supplier does not match the invoice already being reviewed. Do not attach a page from another supplier."
                     });
                 }
+
+                if (existingImport.InvoiceDate.HasValue &&
+                    detectedInvoiceDate.HasValue &&
+                    existingImport.InvoiceDate.Value != detectedInvoiceDate.Value)
+                {
+                    return Conflict(new
+                    {
+                        message = "The detected invoice date does not match the invoice already being reviewed. Check that this page belongs to the same supplier invoice."
+                    });
+                }
             }
             else if (!string.IsNullOrWhiteSpace(detectedInvoiceNumber))
             {
@@ -525,6 +535,53 @@ public sealed class InvoiceCaptureController : Controller
             }
             catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
             {
+                try
+                {
+                    await _storageService.DeleteAsync(storagePath, CancellationToken.None);
+                }
+                catch (Exception cleanupException)
+                {
+                    _logger.LogWarning(
+                        cleanupException,
+                        "Could not clean up cancelled invoice page upload for import {ImportId}.",
+                        import.ImportId);
+                }
+
+                if (pageRecord is not null)
+                {
+                    _dbContext.Entry(pageRecord).State = EntityState.Detached;
+                    import.Pages.Remove(pageRecord);
+                }
+
+                if (isNewImport)
+                {
+                    _dbContext.InvoiceImports.Remove(import);
+                }
+                else
+                {
+                    _dbContext.InvoiceImportItems.RemoveRange(newItems);
+                    import.StoragePath = previousStoragePath;
+                    import.StorageContentType = previousStorageContentType;
+                    import.DistributorName = previousDistributorName;
+                    import.InvoiceNumber = previousInvoiceNumber;
+                    import.InvoiceDate = previousInvoiceDate;
+                    import.TotalAmount = previousTotalAmount;
+                    import.UpdatedAt = previousUpdatedAt;
+                    import.OcrConfidence = previousOcrConfidence;
+                }
+
+                try
+                {
+                    await _dbContext.SaveChangesAsync(CancellationToken.None);
+                }
+                catch (Exception cleanupException)
+                {
+                    _logger.LogError(
+                        cleanupException,
+                        "Could not clean up cancelled invoice page data for import {ImportId}.",
+                        import.ImportId);
+                }
+
                 throw;
             }
             catch (Exception storageException)
