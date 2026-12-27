@@ -219,7 +219,8 @@
             signal
         });
 
-        if (response.redirected) return { leave: response.url };
+        if (response.redirected)
+            return { leave: response.url, leaveReason: "server-redirect" };
         if (!response.ok) throw new Error("Page request returned HTTP " + response.status);
 
         const html = await response.text();
@@ -231,9 +232,11 @@
         const endMarker = doc.getElementById("pharmahexPageScriptsEnd");
 
         if (!freshMain || !startMarker || !endMarker ||
-            freshMain.dataset.pharmahexTab !== key ||
-            doc.body.dataset.pharmahexOwner !== owner) {
-            return { leave: PATHS[key] };
+            freshMain.dataset.pharmahexTab !== key) {
+            return { leave: PATHS[key], leaveReason: "unexpected-page" };
+        }
+        if (doc.body.dataset.pharmahexOwner !== owner) {
+            return { leave: PATHS[key], leaveReason: "owner-changed" };
         }
 
         const nodes = Array.from(freshMain.childNodes).filter(node =>
@@ -468,12 +471,13 @@
         try {
             const result = await fetchView(key, controller.signal);
             if (result.leave) {
-                if (current === key) {
-                    views.clear();
-                    window.location.replace(result.leave);
-                } else {
-                    views.clear();
-                }
+                views.clear();
+                const destination = result.leaveReason === "owner-changed"
+                    ? (PATHS[current] || result.leave)
+                    : result.leave;
+                // A session/branch change invalidates every cached tab, even if
+                // the user switched tabs while this validation request was pending.
+                window.location.replace(destination);
                 return;
             }
 
