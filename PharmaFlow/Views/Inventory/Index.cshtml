@@ -30,6 +30,14 @@
                aria-label="Upgrade your plan to add stock">
                 <svg class="pharma-feature-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m4 7 8-4 8 4-8 4-8-4Z"/><path d="M4 7v10l8 4 8-4V7"/><path d="M12 12v6M9 15h6"/></svg><span data-i18n="addItemButton">Add Item</span>
             </a>
+            <button type="button"
+                    class="inventory-add-item"
+                    id="dashboardScanUploadTrigger"
+                    title="Scan supplier invoice"
+                    aria-label="Scan supplier invoice">
+                <svg class="pharma-feature-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7 3h10v18H7z"/><path d="M9.5 7h5M9.5 10.5h5M9.5 14h3"/><path d="M15 17h5M17.5 14.5v5"/></svg>
+                <span>Scan Invoice</span>
+            </button>
         }
         else
         {
@@ -199,8 +207,9 @@
 @if (!isSubscriptionRestricted)
 {
     @await Html.PartialAsync("_InventoryAddItemOptions")
-    @await Html.PartialAsync("_InvoiceCapture")
 }
+
+@await Html.PartialAsync("_InvoiceCapture")
 
 @section Scripts {
 <script>

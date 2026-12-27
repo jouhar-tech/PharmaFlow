@@ -22,10 +22,7 @@
         : "U";
 }
 
-@if (!isSubscriptionRestricted)
-{
-    @await Html.PartialAsync("_InvoiceCapture")
-}
+@await Html.PartialAsync("_InvoiceCapture")
 
 <div class="home-mobile-dashboard">
     <header class="home-mobile-hero @(string.IsNullOrWhiteSpace(Model.DashboardBackgroundUrl) ? string.Empty : "has-dashboard-background")">
@@ -268,6 +265,15 @@
                         </span>
                         <strong data-i18n="addStock">Add Stock</strong>
                     </a>
+                    <button type="button"
+                            class="home-mobile-quick-action"
+                            id="dashboardMobileScanInvoiceTrigger"
+                            aria-label="Scan supplier invoice">
+                        <span class="home-mobile-action-icon">
+                            <svg viewBox="0 0 64 64"><path d="M17 9h30v46H17zM24 20h16M24 28h16M24 36h9"/><path d="M43 43v12M37 49h12"/></svg>
+                        </span>
+                        <strong>Scan Invoice</strong>
+                    </button>
                 }
                 else
                 {
@@ -486,10 +492,21 @@
                         <span class="home-desktop-action-icon" aria-hidden="true">＋</span>
                         <span>
                             <strong data-i18n="addStock">Add Stock</strong>
-                            <small>Upgrade your plan to add stock or import invoices</small>
+                            <small>Upgrade your plan to add stock</small>
                         </span>
                         <span class="home-desktop-action-arrow" aria-hidden="true">›</span>
                     </a>
+                    <button type="button"
+                            class="home-desktop-action"
+                            id="dashboardDesktopScanInvoiceTrigger"
+                            aria-label="Scan supplier invoice">
+                        <span class="home-desktop-action-icon" aria-hidden="true">▤</span>
+                        <span>
+                            <strong>Scan Invoice</strong>
+                            <small>Capture multiple pages and review the invoice</small>
+                        </span>
+                        <span class="home-desktop-action-arrow" aria-hidden="true">›</span>
+                    </button>
                 }
                 else
                 {
@@ -538,10 +555,7 @@
 }
 
 @section Scripts {
-    @if (!isSubscriptionRestricted)
-    {
-        <script src="~/js/invoice-capture.js" asp-append-version="true"></script>
-    }
+    <script src="~/js/invoice-capture.js" asp-append-version="true"></script>
     <script>
         (() => {
             const input = document.getElementById("dashboardBackgroundFile");
