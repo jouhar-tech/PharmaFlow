@@ -536,7 +536,7 @@
             const isDuplicateInvoice =
                 /duplicate invoice|already been scanned and saved|already been saved|already attached to this invoice/i.test(errorText);
             const isPageMismatch =
-                /invoice number does not match the invoice already being reviewed|supplier does not match the invoice already being reviewed|does not match the supplier/i.test(errorText);
+                /(?:invoice number|supplier|invoice date) does not match the invoice already being reviewed|does not match the supplier/i.test(errorText);
             const nonRetryable = isDuplicateInvoice || isPageMismatch;
             isProcessingInvoices = false;
             // A saved duplicate or page/supplier mismatch needs a different scan, not a retry.
