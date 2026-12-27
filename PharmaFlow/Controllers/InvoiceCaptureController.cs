@@ -1,6 +1,7 @@
 using System.Diagnostics;
 using System.Globalization;
 using System.Text.RegularExpressions;
+using System.Security.Cryptography;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
 using PharmaFlow.Data;
@@ -153,6 +154,7 @@ public sealed class InvoiceCaptureController : Controller
         IFormFile? invoice,
         string? originalFileName,
         string? sourceType,
+        long? appendToImportId,
         CancellationToken cancellationToken)
     {
         // Starts after ASP.NET has bound the multipart form. Browser-side round-trip
@@ -218,17 +220,111 @@ public sealed class InvoiceCaptureController : Controller
             geminiPipelineMs = geminiStopwatch.ElapsedMilliseconds;
 
             var detectedInvoiceNumber = CleanMetadata(visionResult.InvoiceNumber, 100);
-            if (!string.IsNullOrWhiteSpace(detectedInvoiceNumber) &&
-                await IsInvoiceNumberAlreadySavedAsync(
+            var detectedDistributorName = CleanMetadata(visionResult.DistributorName, 200);
+            var detectedInvoiceDate = TryParseInvoiceDate(visionResult.InvoiceDateText, out var parsedInvoiceDate)
+                ? parsedInvoiceDate
+                : (DateOnly?)null;
+            var contentSha256 = Convert.ToHexString(SHA256.HashData(bufferedInvoice.ToArray()));
+
+            InvoiceImport? existingImport = null;
+            var appendingToDraft = appendToImportId.GetValueOrDefault() > 0;
+            if (appendingToDraft)
+            {
+                existingImport = await _dbContext.InvoiceImports
+                    .Include(item => item.Items)
+                    .Include(item => item.Pages)
+                    .FirstOrDefaultAsync(
+                        item => item.ImportId == appendToImportId!.Value &&
+                                item.ProfileId == profileId,
+                        cancellationToken);
+
+                if (existingImport is null)
+                {
+                    return NotFound(new
+                    {
+                        message = "The invoice draft was not found. Return to Pending Invoices and open the draft again."
+                    });
+                }
+
+                if (!string.Equals(existingImport.Status, "draft", StringComparison.OrdinalIgnoreCase))
+                {
+                    return Conflict(new
+                    {
+                        message = "This invoice has already been saved. Additional pages cannot be added."
+                    });
+                }
+
+                var pageAlreadyAdded = await _dbContext.InvoiceImportPages
+                    .AsNoTracking()
+                    .AnyAsync(
+                        page => page.ImportId == existingImport.ImportId &&
+                                page.ContentSha256 == contentSha256,
+                        cancellationToken);
+
+                if (pageAlreadyAdded)
+                {
+                    return Conflict(new
+                    {
+                        message = "This exact scan page is already attached to this invoice. It was not added again."
+                    });
+                }
+
+                var currentPageCount = existingImport.Pages.Count;
+                if (currentPageCount == 0 && !string.IsNullOrWhiteSpace(existingImport.StoragePath))
+                    currentPageCount = 1;
+
+                if (currentPageCount >= MaxInvoicePages)
+                {
+                    return BadRequest(new
+                    {
+                        message = $"An invoice can contain up to {MaxInvoicePages} captured pages."
+                    });
+                }
+
+                if (!string.IsNullOrWhiteSpace(existingImport.InvoiceNumber) &&
+                    !string.IsNullOrWhiteSpace(detectedInvoiceNumber) &&
+                    !string.Equals(
+                        NormalizeKey(existingImport.InvoiceNumber),
+                        NormalizeKey(detectedInvoiceNumber),
+                        StringComparison.OrdinalIgnoreCase))
+                {
+                    return Conflict(new
+                    {
+                        message = "The detected invoice number does not match the invoice already being reviewed. Do not attach a page from another invoice."
+                    });
+                }
+
+                if (!string.IsNullOrWhiteSpace(existingImport.DistributorName) &&
+                    !string.IsNullOrWhiteSpace(detectedDistributorName) &&
+                    !string.Equals(
+                        NormalizeKey(existingImport.DistributorName),
+                        NormalizeKey(detectedDistributorName),
+                        StringComparison.OrdinalIgnoreCase))
+                {
+                    return Conflict(new
+                    {
+                        message = "The detected supplier does not match the invoice already being reviewed. Do not attach a page from another supplier."
+                    });
+                }
+            }
+            else if (!string.IsNullOrWhiteSpace(detectedInvoiceNumber))
+            {
+                var duplicateCheck = await CheckSavedInvoiceDuplicateAsync(
                     profileId,
                     detectedInvoiceNumber,
+                    detectedDistributorName,
+                    detectedInvoiceDate,
                     excludingImportId: null,
-                    cancellationToken: cancellationToken))
-            {
-                return Conflict(new
+                    cancellationToken);
+
+                if (duplicateCheck.IsExactDuplicate)
                 {
-                    message = $"Duplicate invoice detected. Invoice No. '{detectedInvoiceNumber}' has already been scanned and saved. This invoice cannot be scanned again."
-                });
+                    return Conflict(new
+                    {
+                        message = duplicateCheck.Message ??
+                                  $"This invoice number '{detectedInvoiceNumber}' from the same supplier and date has already been saved."
+                    });
+                }
             }
 
             var items = visionResult.Items;
