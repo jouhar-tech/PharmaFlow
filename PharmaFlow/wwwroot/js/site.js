@@ -123,4 +123,13 @@
         window.clearTimeout(pendingTimer);
     });
     window.addEventListener("load", hide, { once: true });
+
+    // One shared handler targets only the currently displayed Add Stock modal.
+    // This avoids per-page document listeners accumulating in cached tabs.
+    document.addEventListener("keydown", event => {
+        if (event.key !== "Escape") return;
+        const openModal = document.querySelector("#inventoryAddItemModal:not([hidden])");
+        if (!openModal || !document.body.classList.contains("inventory-add-item-open")) return;
+        openModal.querySelector("#inventoryAddItemClose")?.click();
+    });
 })();
