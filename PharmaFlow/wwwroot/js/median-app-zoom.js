@@ -1,14 +1,17 @@
 (() => {
-    // Median can retain a WebView zoom level even after page pinch zoom is
-    // disabled in the viewport meta tag. Reset the native WebView to 100%
-    // whenever the app page is first displayed or resumed.
+    // Only affect the Median-wrapped app. Normal browser users keep their own zoom behavior.
     if (!document.documentElement.classList.contains("median-app")) return;
+
+    const resetDelays = [0, 120, 360, 800];
+    let resetTimers = [];
+    let resetRun = 0;
 
     const applyDefaultWebViewZoom = () => {
         const webview = window.median?.webview;
         if (!webview || typeof webview.setZoom !== "function") return false;
 
         try {
+            // Median documents 1.0 as the normal 100% WebView scale.
             webview.setZoom(1.0);
             return true;
         } catch (error) {
@@ -18,33 +21,54 @@
     };
 
     const scheduleZoomReset = () => {
-        window.requestAnimationFrame(() => {
-            applyDefaultWebViewZoom();
+        resetTimers.forEach(timer => window.clearTimeout(timer));
+        resetTimers = [];
+
+        const currentRun = ++resetRun;
+        resetDelays.forEach(delay => {
+            const timer = window.setTimeout(() => {
+                if (currentRun !== resetRun) return;
+                applyDefaultWebViewZoom();
+            }, delay);
+            resetTimers.push(timer);
         });
     };
 
-    // notifications.js also uses this Median-ready callback. Preserve it so
-    // notification registration continues to initialise normally.
-    const previousMedianReady = window.median_library_ready;
-    window.median_library_ready = function (...args) {
-        try {
-            if (typeof previousMedianReady === "function") {
-                previousMedianReady.apply(this, args);
+    // Keep any existing Median callbacks (notifications uses median_library_ready)
+    // and add the zoom reset without replacing their behavior.
+    const chainMedianCallback = name => {
+        const previous = window[name];
+        if (typeof previous === "function" && previous.__pharmaHexZoomResetWrapped) return;
+
+        const wrapped = function (...args) {
+            try {
+                if (typeof previous === "function") {
+                    return previous.apply(this, args);
+                }
+            } finally {
+                scheduleZoomReset();
             }
-        } finally {
-            scheduleZoomReset();
-        }
+        };
+
+        wrapped.__pharmaHexZoomResetWrapped = true;
+        window[name] = wrapped;
     };
 
-    // The bridge may already be available by the time this script is loaded.
+    chainMedianCallback("median_library_ready");
+    chainMedianCallback("median_app_resumed");
+
+    // Cover initial load, browser/WebView restoration, native app resume, and
+    // returning from Android system UI such as Settings or a permission prompt.
     scheduleZoomReset();
 
-    // Re-apply after native app resume, when a retained WebView scale may
-    // otherwise leave the page magnified and clipped.
     window.addEventListener("pageshow", scheduleZoomReset);
+    window.addEventListener("focus", scheduleZoomReset);
     document.addEventListener("visibilitychange", () => {
         if (document.visibilityState === "visible") {
             scheduleZoomReset();
         }
     });
+
+    // Cached in-app pages do not trigger a full document load when reactivated.
+    window.addEventListener("pharmahex:tabactivated", scheduleZoomReset);
 })();
