@@ -28,6 +28,7 @@ public sealed class SubscriptionAccessFilter : IAsyncActionFilter
         // InvoiceCapture.Save remains blocked so expired users cannot change stock.
         ("InvoiceCapture", "Parse"),
         ("InvoiceCapture", "ParseWithVision"),
+        ("InvoiceCapture", "Cancel"),
         ("Profile", "RequestSubscription"),
         ("Branches", "Switch"),
         ("Account", "Login"),
