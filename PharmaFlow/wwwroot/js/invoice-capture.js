@@ -62,6 +62,9 @@
         let processingFailed = false;
         let retryFiles = [];
         let pendingImportIds = [];
+        let appendToImportId = null;
+        let retryAppendToImportId = null;
+        let retryAsInvoicePages = false;
 
         const setBusy = (busy) => {
             [useButton, retakeButton, rotateButton, enhanceButton, closeButton].forEach(button => {
@@ -83,13 +86,23 @@
             if (cameraPage)
                 cameraPage.textContent = "Page " + (count + 1);
 
-            // Keep Finish & Upload hidden until at least one invoice page exists.
+            if (cameraPageHint) {
+                cameraPageHint.textContent = appendToImportId
+                    ? (count === 0
+                        ? "Add the remaining pages to this invoice. The existing product rows will be kept."
+                        : count + (count === 1 ? " page is" : " pages are") + " ready to add to this invoice.")
+                    : "Capture every page of this supplier invoice, then tap Finish & Review.";
+            }
+
+            // One camera session is treated as one supplier invoice with multiple pages.
             if (cameraDone) {
                 cameraDone.hidden = count === 0;
                 cameraDone.setAttribute(
                     "aria-label",
-                    "Finish and upload " + count + (count === 1 ? " invoice page" : " invoice pages")
+                    "Finish and review one invoice with " + count + (count === 1 ? " page" : " pages")
                 );
+                const finishLabel = cameraDone.querySelector(".pharma-camera-done-copy strong");
+                if (finishLabel) finishLabel.textContent = "Finish & Review";
             }
 
             if (cameraDoneCount) {
@@ -652,7 +665,13 @@
             if (isProcessingInvoices) return;
 
             if (processingFailed && retryFiles.length > 0) {
-                await processInvoiceFiles([...retryFiles], pendingSourceType, true);
+                await processInvoiceFiles(
+                    [...retryFiles],
+                    pendingSourceType,
+                    true,
+                    retryAppendToImportId,
+                    retryAsInvoicePages
+                );
                 return;
             }
 
@@ -675,7 +694,13 @@
 
             try {
                 const file = await prepareImageForAnalysis(pendingFile);
-                await processInvoiceFiles([file], pendingSourceType);
+                await processInvoiceFiles(
+                    [file],
+                    pendingSourceType,
+                    false,
+                    pendingSourceType === "camera" ? appendToImportId : null,
+                    pendingSourceType === "camera"
+                );
             } catch (error) {
                 console.error("Could not prepare invoice image.", error);
                 retryFiles = [pendingFile];
@@ -683,7 +708,7 @@
             }
         };
 
-        const postVisionForParsing = async (file, progressText = null) => {
+        const postVisionForParsing = async (file, progressText = null, appendParentId = null) => {
             const token = document.querySelector(
                 '#invoiceCaptureAntiForgeryToken input[name="__RequestVerificationToken"]'
             )?.value;
@@ -705,6 +730,9 @@
                 "sourceType",
                 pendingSourceType === "camera" ? "camera" : "upload"
             );
+            if (Number.isSafeInteger(Number(appendParentId)) && Number(appendParentId) > 0) {
+                formData.append("appendToImportId", String(appendParentId));
+            }
 
             // Client round-trip includes uploading the file and waiting for the
             // complete server response. Server-Timing below breaks out server stages.
@@ -754,7 +782,13 @@
             return payload.importId;
         };
 
-        const processInvoiceFiles = async (files, sourceType, continueBatch = false) => {
+        const processInvoiceFiles = async (
+            files,
+            sourceType,
+            continueBatch = false,
+            appendParentId = null,
+            treatAsInvoicePages = false
+        ) => {
             const selectedFiles = Array.from(files || []).filter(Boolean);
 
             if (selectedFiles.length === 0 || isProcessingInvoices) return;
@@ -789,19 +823,32 @@
             }
 
             pendingSourceType = sourceType;
-            if (!continueBatch) pendingImportIds = [];
+            if (!continueBatch) {
+                pendingImportIds = [];
+                if (treatAsInvoicePages && Number(appendParentId) > 0) {
+                    pendingImportIds.push(Number(appendParentId));
+                }
+            }
             retryFiles = [...validFiles];
             processingFailed = false;
             isProcessingInvoices = true;
             resetOcrUi();
-            showProcessingStatus(validFiles.length > 1 ? "Analyzing invoices" : "Analyzing invoice");
+            showProcessingStatus(
+                treatAsInvoicePages
+                    ? "Analyzing invoice pages"
+                    : (validFiles.length > 1 ? "Analyzing invoices" : "Analyzing invoice")
+            );
             updateOcrStatus(
                 selectedFiles.length === 1
                     ? "Preparing invoice..."
                     : "Preparing " + selectedFiles.length + " invoices...",
-                selectedFiles.length === 1
-                    ? "Uploading the invoice for AI analysis."
-                    : "Uploading the captured invoices for AI analysis.",
+                treatAsInvoicePages
+                    ? (selectedFiles.length === 1
+                        ? "Adding this page to one invoice draft."
+                        : "Adding captured pages to one invoice draft in order.")
+                    : (selectedFiles.length === 1
+                        ? "Uploading the invoice for AI analysis."
+                        : "Uploading the selected invoices for AI analysis."),
                 5
             );
 
@@ -840,21 +887,33 @@
                         analysisFile = await prepareImageForAnalysis(analysisFile);
                     }
 
+                    const appendId = treatAsInvoicePages
+                        ? (pendingImportIds.length > 0 ? pendingImportIds[0] : appendParentId)
+                        : null;
                     const importId = await postVisionForParsing(
                         analysisFile,
-                        validFiles.length === 1
-                            ? "Analyzing invoice..."
-                            : "Analyzing invoice " + current + " of " + validFiles.length + "..."
+                        treatAsInvoicePages
+                            ? "Analyzing page " + current + " of " + validFiles.length + "..."
+                            : (validFiles.length === 1
+                                ? "Analyzing invoice..."
+                                : "Analyzing invoice " + current + " of " + validFiles.length + "..."),
+                        appendId
                     );
 
-                    pendingImportIds.push(importId);
+                    if (treatAsInvoicePages) {
+                        pendingImportIds = [importId];
+                    } else {
+                        pendingImportIds.push(importId);
+                    }
                 }
 
                 updateOcrStatus(
                     "Invoice analysis complete",
-                    validFiles.length === 1
-                        ? "Opening the invoice review screen."
-                        : validFiles.length + " invoices are ready for review.",
+                    treatAsInvoicePages
+                        ? "All captured pages are combined into one invoice. Opening review."
+                        : (validFiles.length === 1
+                            ? "Opening the invoice review screen."
+                            : validFiles.length + " invoices are ready for review."),
                     100
                 );
                 isProcessingInvoices = false;
@@ -877,6 +936,10 @@
                 // Keep imports that already succeeded, and retry from the file that
                 // failed rather than re-uploading completed invoices as duplicates.
                 retryFiles = validFiles.slice(currentProcessingIndex);
+                retryAsInvoicePages = treatAsInvoicePages;
+                retryAppendToImportId = treatAsInvoicePages
+                    ? (pendingImportIds.length > 0 ? pendingImportIds[0] : appendParentId)
+                    : null;
                 console.error("Invoice AI processing failed.", error);
                 showProcessingError(
                     error?.message || "One or more invoices could not be analyzed."
@@ -954,14 +1017,20 @@
             const selectedFiles = Array.from(files || []).filter(Boolean);
             if (selectedFiles.length === 0 || isProcessingInvoices) return;
 
-            // Keep the existing rotate/enhance preview for a single invoice. For
-            // multi-file batches, show a visible progress panel and process in order.
+            // Multiple photos from the camera session are pages of one invoice.
+            // Multiple files selected through Upload Invoice remain separate invoices.
             if (selectedFiles.length === 1) {
                 openScanner(selectedFiles[0], sourceType);
                 return;
             }
 
-            processInvoiceFiles(selectedFiles, sourceType);
+            processInvoiceFiles(
+                selectedFiles,
+                sourceType,
+                false,
+                sourceType === "camera" ? appendToImportId : null,
+                sourceType === "camera"
+            );
         };
 
         const handleInput = (input, sourceType) => {
@@ -1019,7 +1088,10 @@
         });
         setCameraFrameOrientation("landscape");
 
-        cameraClose?.addEventListener("click", () => closeCamera(true));
+        cameraClose?.addEventListener("click", () => {
+            appendToImportId = null;
+            closeCamera(true);
+        });
         cameraGallery?.addEventListener("click", () => {
             if (cameraFiles.length > 0) {
                 cameraFiles.pop();
@@ -1070,6 +1142,7 @@
 
         document.addEventListener("keydown", event => {
             if (event.key === "Escape" && !cameraModal?.hasAttribute("hidden")) {
+                appendToImportId = null;
                 closeCamera(true);
                 clearCapturedInvoiceFiles();
                 return;
@@ -1082,6 +1155,21 @@
                 if (!isProcessingInvoices) closeScanner();
             }
         });
+
+        // Allow the Review page to append more photographs to the same invoice draft.
+        const appendInvoiceParam = new URLSearchParams(window.location.search).get("appendInvoiceId");
+        const parsedAppendInvoiceId = Number(appendInvoiceParam);
+        if (Number.isSafeInteger(parsedAppendInvoiceId) && parsedAppendInvoiceId > 0) {
+            appendToImportId = parsedAppendInvoiceId;
+            updateCameraCaptureUi();
+            window.setTimeout(() => {
+                openCamera();
+
+                const cleanUrl = new URL(window.location.href);
+                cleanUrl.searchParams.delete("appendInvoiceId");
+                window.history.replaceState({}, document.title, cleanUrl.pathname + cleanUrl.search + cleanUrl.hash);
+            }, 120);
+        }
 
         // Allow the Inventory Add Item picker to reuse the existing invoice
         // camera/upload flow on the dashboard without duplicating scanner code.
