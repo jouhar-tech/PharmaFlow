@@ -532,24 +532,31 @@
         };
 
         const showProcessingError = (message) => {
-            const isDuplicateInvoice = /duplicate invoice|already been scanned and saved/i.test(message || "");
+            const errorText = message || "";
+            const isDuplicateInvoice =
+                /duplicate invoice|already been scanned and saved|already been saved|already attached to this invoice/i.test(errorText);
+            const isPageMismatch =
+                /does not match the invoice already being reviewed|does not match the invoice already being reviewed|does not match the supplier/i.test(errorText);
+            const nonRetryable = isDuplicateInvoice || isPageMismatch;
             isProcessingInvoices = false;
-            // Retrying an already-saved invoice cannot succeed; ask the user to choose a different file.
-            processingFailed = !isDuplicateInvoice && retryFiles.length > 0;
+            // A saved duplicate or page/supplier mismatch needs a different scan, not a retry.
+            processingFailed = !nonRetryable && retryFiles.length > 0;
             scanner?.classList.add("is-processing", "has-processing-error");
             scanner?.removeAttribute("hidden");
             document.body.classList.add("invoice-scanner-open");
-            const errorTitle = isDuplicateInvoice ? "Duplicate invoice detected" : "Invoice analysis failed";
+            const errorTitle = isDuplicateInvoice
+                ? "Duplicate invoice page blocked"
+                : (isPageMismatch ? "Invoice page not added" : "Invoice analysis failed");
             if (scannerTitle) scannerTitle.textContent = errorTitle;
             setBusy(false);
             if (useButton) {
-                useButton.textContent = isDuplicateInvoice
-                    ? "Duplicate blocked"
+                useButton.textContent = nonRetryable
+                    ? (isDuplicateInvoice ? "Duplicate blocked" : "Page not added")
                     : (retryFiles.length > 0 ? "Retry analysis" : "Retry unavailable");
-                useButton.disabled = isDuplicateInvoice || retryFiles.length === 0;
+                useButton.disabled = nonRetryable || retryFiles.length === 0;
             }
-            if (retakeButton) retakeButton.textContent = "Choose another invoice";
-            updateOcrStatus(errorTitle, message, 0);
+            if (retakeButton) retakeButton.textContent = "Choose another page";
+            updateOcrStatus(errorTitle, errorText, 0);
         };
 
         const prepareImageForAnalysis = async (file) => {
