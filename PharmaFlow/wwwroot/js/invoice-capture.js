@@ -536,7 +536,7 @@
             const isDuplicateInvoice =
                 /duplicate invoice|already been scanned and saved|already been saved|already attached to this invoice/i.test(errorText);
             const isPageMismatch =
-                /does not match the invoice already being reviewed|does not match the invoice already being reviewed|does not match the supplier/i.test(errorText);
+                /invoice number does not match the invoice already being reviewed|supplier does not match the invoice already being reviewed|does not match the supplier/i.test(errorText);
             const nonRetryable = isDuplicateInvoice || isPageMismatch;
             isProcessingInvoices = false;
             // A saved duplicate or page/supplier mismatch needs a different scan, not a retry.
@@ -801,7 +801,9 @@
             if (selectedFiles.length === 0 || isProcessingInvoices) return;
 
             if (selectedFiles.length > 20) {
-                alert("You can scan or upload up to 20 invoices at a time.");
+                alert(treatAsInvoicePages
+                    ? "You can add up to 20 pages to one supplier invoice."
+                    : "You can scan or upload up to 20 invoices at a time.");
                 return;
             }
 
@@ -866,10 +868,14 @@
                     const current = index + 1;
 
                     updateOcrStatus(
-                        validFiles.length === 1
-                            ? "Analyzing invoice..."
-                            : "Analyzing invoice " + current + " of " + validFiles.length + "...",
-                        "AI is extracting Product, Batch, Expiry and Quantity.",
+                        treatAsInvoicePages
+                            ? "Analyzing page " + current + " of " + validFiles.length + "..."
+                            : (validFiles.length === 1
+                                ? "Analyzing invoice..."
+                                : "Analyzing invoice " + current + " of " + validFiles.length + "..."),
+                        treatAsInvoicePages
+                            ? "AI is extracting product rows from this page and adding them to the same invoice."
+                            : "AI is extracting Product, Batch, Expiry and Quantity.",
                         Math.round((index / validFiles.length) * 90) + 5
                     );
 
