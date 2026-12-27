@@ -23,7 +23,7 @@ The initial allowlist is `dashboard` and `stocks`. Other pages and all non-tab r
 - If content changed and there is no active modal or unsaved form input, the page DOM is updated and the relevant UI state is restored.
 - Successful same-origin Fetch API writes mark cached tabs stale. Normal form POSTs and non-tab navigation still perform a full page load, which naturally clears in-memory state.
 - The cache owner is a one-way hash of the authenticated user, active profile/branch, and role. A mismatch or login redirect drops the cache and returns to a server-rendered page.
-- Page-specific script handlers registered on `window` or `document` are tracked and removed when a cached page is replaced or evicted.
+- Page-specific `window`/`document` handlers are suspended while a tab is parked, resumed when it becomes active, and removed when the page is replaced or evicted. One-time handlers are not re-registered after they have fired.
 
 ## Safety boundaries
 
