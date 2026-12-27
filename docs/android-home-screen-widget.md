@@ -35,7 +35,7 @@ This deliberately avoids the flat white-card composition from the reference app.
 ### Actions
 
 - **New bill** opens the installed PharmaHex app at /Billing/Create.
-- **Add stock** opens /Inventory/Index?openAddStock=1; the Inventory page then opens its existing Add Stock options bottom sheet (Add Custom Product, Search Product, Scan Invoice, Upload Invoice).
+- **Add stock** opens /Inventory/Index?openAddStock=1; the shared Add Stock options bottom sheet opens automatically (Add Custom Product, Search Product, Scan Invoice, Upload Invoice). The web page consumes the one-time query flag, so this behavior does not require an Android APK change.
 - Tapping the non-action body opens /Home/Index.
 - These actions must use native PendingIntent/deep-link handling and must not attempt to perform billing or inventory writes directly from RemoteViews.
 
@@ -122,7 +122,7 @@ The existing ASP.NET GitHub Actions workflow cannot build or install this native
 5. Widget sales amount and bill count match the Home dashboard for the same IST day.
 6. Alert count matches the shared dashboard query definition.
 7. New bill opens /Billing/Create in PharmaHex.
-8. Add stock opens /Inventory/AddItem in PharmaHex.
+8. Add stock opens /Inventory/Index?openAddStock=1 and displays the Add Stock options bottom sheet without requiring an Android APK update.
 9. Widget keeps the last successful data and updated timestamp while offline.
 10. Long-press → Remove deletes the widget; opening the app later does not recreate it automatically.
 11. Logout revokes the widget session and prevents private business data from remaining accessible through subsequent widget refreshes.
