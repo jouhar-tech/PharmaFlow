@@ -439,6 +439,9 @@
         if (view.sources) runScripts(view);
         else activateListeners(view);
         window.pharmaFlowLanguage?.apply(window.pharmaFlowLanguage.get());
+        window.dispatchEvent(new CustomEvent("pharmahex:tabactivated", {
+            detail: { key: view.key }
+        }));
         markNavigation(view.key);
         trimCache(current);
     };
