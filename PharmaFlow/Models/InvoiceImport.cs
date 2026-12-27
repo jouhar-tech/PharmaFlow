@@ -20,4 +20,5 @@ public sealed class InvoiceImport
     public DateTime UpdatedAt { get; set; }
 
     public ICollection<InvoiceImportItem> Items { get; set; } = new List<InvoiceImportItem>();
+    public ICollection<InvoiceImportPage> Pages { get; set; } = new List<InvoiceImportPage>();
 }
