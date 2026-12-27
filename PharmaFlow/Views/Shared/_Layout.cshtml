@@ -76,27 +76,43 @@
 
     // Keep the optimization limited to authenticated, unrestricted primary tabs.
     // Expired subscriptions continue using the original navigation and server restrictions.
+    var tabCacheEnabled = bool.TryParse(
+        Configuration["Navigation:TabCache:Enabled"],
+        out var configuredTabCacheEnabled) && configuredTabCacheEnabled;
     var tabCacheActive = showMobileBottomNav
         && ViewData["SubscriptionAccessRestricted"] is not true
-        && Configuration.GetValue("Navigation:TabCache:Enabled", false);
-    var tabCacheTabs = Configuration.GetSection("Navigation:TabCache:Tabs").Get<string[]>()
-        ?? new[] { "dashboard", "stocks" };
+        && tabCacheEnabled;
+    var configuredTabCacheTabs = Configuration.GetSection("Navigation:TabCache:Tabs")
+        .GetChildren()
+        .Select(section => section.Value)
+        .Where(value => !string.IsNullOrWhiteSpace(value))
+        .Select(value => value!)
+        .ToArray();
+    var tabCacheTabs = configuredTabCacheTabs.Length > 0
+        ? configuredTabCacheTabs
+        : new[] { "dashboard", "stocks" };
     var tabKey = isHomeDashboard ? "dashboard"
         : isInventoryPage ? "stocks"
         : isPurchasePage ? "purchase"
         : isBillsPage ? "bills"
         : isMorePage ? "more"
         : "";
-    if (!tabCacheActive || !HttpMethods.IsGet(Context.Request.Method) || !tabCacheTabs.Contains(tabKey))
+    if (!tabCacheActive || !string.Equals(Context.Request.Method, "GET", StringComparison.OrdinalIgnoreCase) || !tabCacheTabs.Contains(tabKey))
     {
         tabKey = "";
     }
 
     // ProfileId changes on branch switch; SupabaseUserId changes on account switch.
     // Only a one-way hash is rendered, never raw session identifiers.
+    var tabCacheIdentity = string.Join("|", new[]
+    {
+        Context.Session.GetString("SupabaseUserId") ?? "",
+        Context.Session.GetString("ProfileId") ?? "",
+        Context.Session.GetString("UserRole") ?? ""
+    });
     var tabCacheOwner = tabKey == "" ? "" : Convert.ToHexString(
-        System.Security.Cryptography.SHA256.HashData(System.Text.Encoding.UTF8.GetBytes(
-            $"{Context.Session.GetString("SupabaseUserId")}|{Context.Session.GetString("ProfileId")}|{Context.Session.GetString("UserRole")}")))[..16];
+        System.Security.Cryptography.SHA256.HashData(
+            System.Text.Encoding.UTF8.GetBytes(tabCacheIdentity)))[..16];
 
     var skeletonType = isHomeDashboard ? "dashboard"
         : (isInventoryDetailsPage || isBillDetailsPage || isCustomerDetailsPage || isBillingGeneratedPage) ? "detail"
@@ -740,9 +756,9 @@
         <script>
             window.pharmaHexTabCacheConfig = {
                 tabs: @Html.Raw(System.Text.Json.JsonSerializer.Serialize(tabCacheTabs)),
-                staleAfterMs: @(Math.Max(5, Configuration.GetValue("Navigation:TabCache:RefreshAfterSeconds", 30)) * 1000),
-                maxAgeMs: @(Math.Max(60, Configuration.GetValue("Navigation:TabCache:MaxAgeSeconds", 600)) * 1000),
-                debug: @(Configuration.GetValue("Navigation:TabCache:Debug", false) ? "true" : "false")
+                staleAfterMs: @(Math.Max(5, int.TryParse(Configuration["Navigation:TabCache:RefreshAfterSeconds"], out var refreshAfterSeconds) ? refreshAfterSeconds : 30) * 1000),
+                maxAgeMs: @(Math.Max(60, int.TryParse(Configuration["Navigation:TabCache:MaxAgeSeconds"], out var maxAgeSeconds) ? maxAgeSeconds : 600) * 1000),
+                debug: @(bool.TryParse(Configuration["Navigation:TabCache:Debug"], out var tabCacheDebug) && tabCacheDebug ? "true" : "false")
             };
         </script>
         <script src="~/js/tab-cache.js" asp-append-version="true"></script>
