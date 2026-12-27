@@ -1,5 +1,5 @@
-﻿<!DOCTYPE html>
-@inject Microsoft.Extensions.Configuration.IConfiguration Configuration
+﻿@inject Microsoft.Extensions.Configuration.IConfiguration Configuration
+<!DOCTYPE html>
 @{
     var businessName = Context.Session.GetString("BusinessName") ?? "PharmaHex";
     var isHomeDashboard = ViewContext.RouteData.Values["controller"]?.ToString() == "Home"
