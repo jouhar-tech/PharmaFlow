@@ -1,7 +1,5 @@
-/* Prevent page pinch-zoom and automatic text inflation inside the Median app.
-   Keep normal single-finger horizontal and vertical scrolling enabled. */
+/* Prevent page pinch-zoom inside the Median mobile app.
+   Keep single-finger vertical/horizontal panning enabled for normal scrolling. */
 html.median-app {
     touch-action: pan-x pan-y;
-    -webkit-text-size-adjust: 100%;
-    text-size-adjust: 100%;
 }
