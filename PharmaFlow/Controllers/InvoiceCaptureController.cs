@@ -524,7 +524,9 @@ public sealed class InvoiceCaptureController : Controller
                     import.InvoiceNumber = detectedInvoiceNumber;
                 if (!import.InvoiceDate.HasValue && detectedInvoiceDate.HasValue)
                     import.InvoiceDate = detectedInvoiceDate;
-                if (!import.TotalAmount.HasValue && visionResult.TotalAmount > 0m)
+                // A continuation page may contain the final invoice grand total.
+                // Keep the latest non-zero amount detected; the pharmacist verifies it before saving.
+                if (visionResult.TotalAmount > 0m)
                     import.TotalAmount = Math.Round(Math.Min(visionResult.TotalAmount, 999_999_999_999m), 2);
 
                 import.UpdatedAt = DateTime.UtcNow;
