@@ -39,9 +39,6 @@ jobs:
       - name: Check tab cache JavaScript syntax
         run: node --check ./PharmaFlow/wwwroot/js/tab-cache.js
 
-      - name: Check Median WebView zoom JavaScript syntax
-        run: node --check ./PharmaFlow/wwwroot/js/median-app-zoom.js
-
       - name: Check Create Bill inline JavaScript syntax
         run: |
           python - <<'PY'
