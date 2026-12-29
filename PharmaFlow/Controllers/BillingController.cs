@@ -562,7 +562,7 @@ public sealed class BillingController : Controller
         }
 
         if (requestedLines.Any(l => l.UnitPrice is decimal price &&
-                (price < 0 || price > 999_999_999m || decimal.Round(price, 2) != price)) ||
+                (price < 0 || price > 999_999_999_999.99m || decimal.Round(price, 2) != price)) ||
             requestedLines.GroupBy(l => l.BatchId).Any(g => g.Select(l => l.UnitPrice).Distinct().Count() > 1))
             return BadRequest("Enter one valid unit price per batch.");
 
@@ -669,10 +669,6 @@ public sealed class BillingController : Controller
                         transaction,
                         $"{batch.Product.ProductName} has only {batch.QuantityOnHand:0.##} units available.");
 
-                if (line.UnitPrice > (batch.Mrp ?? batch.SellingUnitPrice))
-                    return await BillingErrorAsync(transaction, "Edited unit price exceeds the batch MRP.");
-                if (batch.Mrp < batch.SellingUnitPrice)
-                    return await BillingErrorAsync(transaction, "Selling price exceeds batch MRP.");
                 if (batch.SellingUnitPrice <= 0)
                     return await BillingErrorAsync(
                         transaction,
@@ -704,12 +700,9 @@ public sealed class BillingController : Controller
                 decimal.Round(l.UnitPrice ?? batchById[l.BatchId].SellingUnitPrice, 2, MidpointRounding.AwayFromZero)
                 * l.Quantity, 2, MidpointRounding.AwayFromZero)).ToArray();
             var subtotal = prices.Sum();
-            var limits = lines.Select(l => decimal.Round(
-                (batchById[l.BatchId].Mrp ?? batchById[l.BatchId].SellingUnitPrice) * l.Quantity,
-                2, MidpointRounding.AwayFromZero)).ToArray();
-            if (subtotal > 999_999_999_999.99m || payable > limits.Sum())
-                return await BillingErrorAsync(transaction, "Check the bill total. The final amount cannot exceed the combined MRP.");
-            var netLines = BillDiscount.Adjust(prices, limits, payable ?? subtotal);
+            if (subtotal > 999_999_999_999.99m)
+                return await BillingErrorAsync(transaction, "The subtotal exceeds the supported bill amount.");
+            var netLines = BillDiscount.Allocate(prices, payable ?? subtotal);
             var itemResults = new List<CreateBillItemViewModel>();
             decimal taxableTotal = 0m;
             decimal cgstTotal = 0m;

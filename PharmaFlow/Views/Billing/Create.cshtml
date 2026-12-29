@@ -10,7 +10,7 @@
         <strong id="unitTitle">Edit unit price</strong>
         <p id="unitProduct"></p>
         <label for="newRate">Price per unit (₹)</label>
-        <input id="newRate" type="text" inputmode="decimal" required maxlength="12" />
+        <input id="newRate" type="text" inputmode="decimal" required maxlength="15" />
         <p id="unitLimit"></p>
         <div><button type="button" id="cancelRate">Cancel</button>
             <button type="button" id="restoreRate">Reset</button>
@@ -387,16 +387,16 @@
         const summary = document.getElementById("discountSummary");
         let basket = "";
         let original = 0;
-        let maximum = 0;
+
 
         const updateDiscount = () => {
             const value = finalAmount.value;
             const paise = Math.round(Number(value) * 100);
-            const valid = editor.hidden || (/^\d+(?:\.\d{1,2})?$/.test(value) && paise <= maximum);
-            finalAmount.setCustomValidity(valid ? "" : "Enter an amount between ₹0 and " + formatMoney(maximum / 100));
+            const valid = editor.hidden || (/^\d+(?:\.\d{1,2})?$/.test(value) && paise <= 99999999999999);
+            finalAmount.setCustomValidity(valid ? "" : "Enter a non-negative amount with up to 12 digits and two decimal places.");
             liveTotal.textContent = formatMoney((editor.hidden || !valid ? original : paise) / 100);
             summary.textContent = valid
-                ? "Subtotal " + formatMoney(original / 100) + (paise > original ? " · Increase " : " · Discount ") + formatMoney(Math.abs(original - paise) / 100) + " · Max " + formatMoney(maximum / 100)
+                ? "Subtotal " + formatMoney(original / 100) + (paise > original ? " · Increase " : " · Discount ") + formatMoney(Math.abs(original - paise) / 100)
                 : finalAmount.validationMessage;
             return valid;
         };
@@ -430,8 +430,6 @@
 
             itemsJson.value = JSON.stringify(payload);
 
-            maximum = Array.from(state.items.values()).reduce((sum, item) =>
-                sum + Math.round(Math.round(item.mrp * 100) * Math.round(item.quantity * 100) / 100), 0);
             const total = Array.from(state.items.values()).reduce((sum, item) =>
                 sum + Math.round(Math.round(item.unitPrice * 100) * Math.round(item.quantity * 100) / 100), 0);
             if (basket !== itemsJson.value || original !== total) {
@@ -1055,8 +1053,8 @@
         dialog.querySelector("form").onsubmit = event => {
             event.preventDefault();
             const price = Number(rate.value);
-            if (!/^\d+(?:\.\d{1,2})?$/.test(rate.value) || price > selectedLine.mrp) {
-                rate.setCustomValidity("Enter ₹0 to " + formatMoney(selectedLine.mrp) + " with up to two decimals.");
+            if (!/^\d+(?:\.\d{1,2})?$/.test(rate.value) || price > 999999999999.99) {
+                rate.setCustomValidity("Enter a non-negative price with up to 12 digits and two decimal places.");
                 rate.reportValidity();
                 return;
             }

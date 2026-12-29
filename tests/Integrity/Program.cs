@@ -97,11 +97,13 @@ try
     Check(BillDiscount.Allocate([5m, 2m], 0).Sum() == 0, "full discount");
     Check(!BillDiscount.TryRead("-1", out _) && !BillDiscount.TryRead("1.234", out _) &&
         !BillDiscount.TryRead("abc", out _), "invalid prices rejected");
-    Check(BillDiscount.Adjust([10m, 5m, 2m], [10m, 7m, 3m], 19.99m).SequenceEqual([10m, 6.99m, 3m]),
-        "increase uses only available MRP room");
-    await Sell(Guid.NewGuid(), 10, 1, "12.01");
-    await Sell(Guid.NewGuid(), 10, 1, null, 12.01m);
-    Check(await db.SalesBills.CountAsync() == 1, "over-MRP total and unit price rejected");
+    Check(BillDiscount.Allocate([20m, 10m], 45m).SequenceEqual([30m, 15m]),
+        "increased total spread proportionally");
+    Check(BillDiscount.Allocate([0m, 0m], 9.99m).SequenceEqual([5m, 4.99m]),
+        "zero subtotal split preserves paise");
+    await Sell(Guid.NewGuid(), 10, 1, null, -1m);
+    await Sell(Guid.NewGuid(), 10, 1, null, 20.001m);
+    Check(await db.SalesBills.CountAsync() == 1, "invalid unit prices rejected");
     await db.Products.Where(p => p.ProductId == 20).ExecuteUpdateAsync(u => u.SetProperty(p => p.GstRate, 12m));
     var discounted = Guid.NewGuid();
     Check(await Sell(discounted, 10, 1, "8.75") is ViewResult &&
@@ -114,14 +116,21 @@ try
     var daily = (ReportsViewModel)((ViewResult)await Init(new ReportsController(db)).Index("Today")).Model!;
     Check(daily.TotalSalesAmount == 18.75m && daily.Profit == 4.75m && daily.TotalMrp == 24m,
         "daily sales and profit use net prices while MRP stays unchanged");
+    await db.ProductBatches.Where(b => b.BatchId == 11).ExecuteUpdateAsync(u => u
+        .SetProperty(b => b.Mrp, 20m).SetProperty(b => b.SellingUnitPrice, 20m));
     var adjusted = Guid.NewGuid();
-    Check(await Sell(adjusted, 11, 2, "23.75", 11m) is ViewResult &&
-        await Sell(adjusted, 11, 2, "23.75", 9m) is ConflictObjectResult, "unit edits included in checkout identity");
+    Check(await Sell(adjusted, 11, 1, null, 30m) is ViewResult &&
+        await Sell(adjusted, 11, 1, null, 31m) is ConflictObjectResult, "unit edits included in checkout identity");
     var updated = await db.SalesBills.Include(b => b.Items).SingleAsync(b => b.CheckoutId == adjusted);
-    Check(updated.Subtotal == 22 && updated.TotalAmount == 23.75m && updated.Items.Single().UnitPrice == 11 &&
-        updated.Items.Single().LineTotal == 23.75m && await db.CustomerLedgerEntries.SumAsync(x => x.BalanceChange) == 42.50m &&
-        (await db.ProductBatches.AsNoTracking().SingleAsync(b => b.BatchId == 11)).SellingUnitPrice == 10,
-        "edited unit rate, increased payable and unchanged stock rate");
+    Check(updated.Subtotal == 30 && updated.TotalAmount == 30 && updated.Items.Single().UnitPrice == 30 &&
+        updated.Items.Single().Mrp == 20 && updated.Items.Single().LineTotal == 30 &&
+        (await db.ProductBatches.AsNoTracking().SingleAsync(b => b.BatchId == 11)).SellingUnitPrice == 20,
+        "20 to 30 unit edit keeps original MRP and stock price");
+    var increased = Guid.NewGuid();
+    Check(await Sell(increased, 11, 1, "35.25") is ViewResult &&
+        (await db.SalesBills.Include(b => b.Items).SingleAsync(b => b.CheckoutId == increased)).Items.Single().LineTotal == 35.25m &&
+        await db.CustomerLedgerEntries.SumAsync(x => x.BalanceChange) == 84m,
+        "above-MRP total and ledger");
     async Task<IActionResult> Save()
     {
         await using var ctx = Open();
