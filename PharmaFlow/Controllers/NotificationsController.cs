@@ -71,7 +71,7 @@ public sealed class NotificationsController : Controller
                     .Where(batch => batch.ExpiryDate > criticalExpiryEnd && batch.ExpiryDate <= upcomingExpiryEnd)
                     .Sum(batch => (decimal?)(batch.QuantityOnHand * batch.PurchaseUnitPrice)) ?? 0m,
                 LowStockCount = group.Count(batch =>
-                    batch.QuantityOnHand > 0 && batch.QuantityOnHand < 3m)
+                    batch.ExpiryDate >= today && batch.QuantityOnHand > 0 && batch.QuantityOnHand < 3m)
             })
             .SingleOrDefaultAsync(cancellationToken);
 
@@ -83,7 +83,7 @@ public sealed class NotificationsController : Controller
                 !product.Batches.Any(batch =>
                     batch.IsActive &&
                     !batch.IsQuarantined &&
-                    batch.QuantityOnHand > 0m),
+                    batch.ExpiryDate >= today && batch.QuantityOnHand > 0m),
                 cancellationToken);
         var lowStockCount = (stockStats?.LowStockCount ?? 0) + outOfStockProductCount;
 

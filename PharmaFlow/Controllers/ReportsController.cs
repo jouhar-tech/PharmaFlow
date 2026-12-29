@@ -24,7 +24,7 @@ public sealed class ReportsController : Controller
         string period = "7 days",
         DateTime? startDate = null,
         DateTime? endDate = null,
-        CancellationToken cancellationToken = default)
+        CancellationToken cancellationToken = default, bool print = false)
     {
         if (!long.TryParse(HttpContext.Session.GetString("ProfileId"), out var profileId))
             return RedirectToAction("Login", "Account");
@@ -55,48 +55,28 @@ public sealed class ReportsController : Controller
         if (rangeEndUtc.HasValue)
             bills = bills.Where(b => b.CreatedAt < rangeEndUtc.Value);
 
-        var billList = await bills
-            .OrderByDescending(b => b.CreatedAt)
-            .Select(b => new
-            {
-                b.BillId,
-                b.BillNumber,
-                b.CreatedAt,
-                b.PaymentMethod,
-                b.TotalAmount
-            })
-            .ToListAsync(cancellationToken);
-
-        var billIds = billList.Select(b => b.BillId).ToList();
-
-        var items = await _dbContext.SalesBillItems
-            .AsNoTracking()
-            .Where(i => billIds.Contains(i.BillId))
-            .Select(i => new
-            {
-                i.BillId,
-                i.ProductName,
-                i.BatchNumber,
-                i.Quantity,
-                i.Mrp,
-                i.PurchaseUnitPrice,
-                i.LineTotal
-            })
-            .ToListAsync(cancellationToken);
-
-        var billLookup = billList.ToDictionary(b => b.BillId);
-
-        var totalSales = billList.Sum(b => b.TotalAmount);
-        var totalMrp = items.Sum(i => i.Mrp * i.Quantity);
-        var cashSales = billList.Where(b => b.PaymentMethod == "Cash").Sum(b => b.TotalAmount);
-        var upiSales = billList.Where(b => b.PaymentMethod == "UPI").Sum(b => b.TotalAmount);
+        var totals = await bills.GroupBy(b => 1).Select(g => new
+        {
+            Count = g.Count(),
+            Sales = g.Sum(b => b.TotalAmount),
+            Cash = g.Sum(b => b.PaymentMethod == "Cash" ? b.TotalAmount : 0m),
+            Upi = g.Sum(b => b.PaymentMethod == "UPI" ? b.TotalAmount : 0m)
+        }).SingleOrDefaultAsync(cancellationToken);
+        var items = bills.SelectMany(b => b.Items);
+        var lineTotals = await items.GroupBy(i => 1).Select(g => new
+        {
+            Mrp = g.Sum(i => i.Mrp * i.Quantity),
+            Profit = g.Sum(i => i.LineTotal - i.PurchaseUnitPrice * i.Quantity)
+        }).SingleOrDefaultAsync(cancellationToken);
+        var cashSales = totals?.Cash ?? 0m;
+        var upiSales = totals?.Upi ?? 0m;
         var cashUpiTotal = cashSales + upiSales;
 
-        var topSellers = items
-            .GroupBy(i => i.ProductName, StringComparer.OrdinalIgnoreCase)
+        var topSellers = await items
+            .GroupBy(i => i.ProductName.ToLower())
             .Select(group => new TopSellerViewModel
             {
-                ProductName = group.First().ProductName,
+                ProductName = group.Min(i => i.ProductName)!,
                 QuantitySold = group.Sum(i => i.Quantity),
                 Revenue = group.Sum(i => i.LineTotal),
                 Mrp = group.Sum(i => i.Mrp * i.Quantity),
@@ -106,41 +86,36 @@ public sealed class ReportsController : Controller
             .OrderByDescending(x => x.Revenue)
             .ThenBy(x => x.ProductName)
             .Take(10)
-            .ToList();
+            .ToListAsync(cancellationToken);
 
-        var salesRows = items
-            .Select(item =>
+        // The dashboard only needs aggregates. Stream detail lines on explicit export.
+        var salesRows = items.OrderByDescending(i => i.Bill.CreatedAt)
+            .ThenBy(i => i.Bill.BillNumber).ThenBy(i => i.BillItemId)
+            .Select(i => new SalesReportRowViewModel
             {
-                var bill = billLookup[item.BillId];
-                return new SalesReportRowViewModel
-                {
-                    BillNumber = bill.BillNumber,
-                    DateTime = new DateTimeOffset(bill.CreatedAt, TimeSpan.Zero).ToOffset(IndiaOffset),
-                    ProductName = item.ProductName,
-                    BatchNumber = item.BatchNumber,
-                    Quantity = item.Quantity,
-                    PaymentMode = bill.PaymentMethod,
-                    TotalAmount = item.LineTotal,
-                    NetProfit = item.LineTotal - (item.PurchaseUnitPrice * item.Quantity)
-                };
-            })
-            .OrderByDescending(row => row.DateTime)
-            .ThenBy(row => row.BillNumber)
-            .ToList();
+                BillNumber = i.Bill.BillNumber,
+                DateTime = new DateTimeOffset(i.Bill.CreatedAt, TimeSpan.Zero),
+                ProductName = i.ProductName,
+                BatchNumber = i.BatchNumber,
+                Quantity = i.Quantity,
+                PaymentMode = i.Bill.PaymentMethod,
+                TotalAmount = i.LineTotal,
+                NetProfit = i.LineTotal - i.PurchaseUnitPrice * i.Quantity
+            });
 
-        return View(new ReportsViewModel
+        return View(print ? "Print" : "Index", new ReportsViewModel
         {
             SelectedPeriod = period,
             StartDate = startDate?.Date,
             EndDate = endDate?.Date,
-            TotalSalesAmount = totalSales,
-            Profit = items.Sum(i => i.LineTotal - (i.PurchaseUnitPrice * i.Quantity)),
-            BillCount = billList.Count,
-            TotalMrp = totalMrp,
+            TotalSalesAmount = totals?.Sales ?? 0m,
+            Profit = lineTotals?.Profit ?? 0m,
+            BillCount = totals?.Count ?? 0,
+            TotalMrp = lineTotals?.Mrp ?? 0m,
             CashPercentage = cashUpiTotal > 0m ? decimal.Round(cashSales / cashUpiTotal * 100m, 1) : 0m,
             UpiPercentage = cashUpiTotal > 0m ? decimal.Round(upiSales / cashUpiTotal * 100m, 1) : 0m,
             TopSellers = topSellers,
-            SalesRows = salesRows
+            SalesRows = salesRows.AsAsyncEnumerable()
         });
     }
 

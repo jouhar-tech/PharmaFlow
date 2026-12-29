@@ -53,6 +53,7 @@ public sealed class BillingAddCatalogStockRequest
     public decimal AvailableQuantity { get; set; }
     public decimal QuantityToBill { get; set; }
     public decimal? PurchaseUnitPrice { get; set; }
+    public decimal? Mrp { get; set; }
     public decimal SellingUnitPrice { get; set; }
     public decimal? GstRate { get; set; }
     public bool PrescriptionConfirmed { get; set; }

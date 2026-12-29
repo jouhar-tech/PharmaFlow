@@ -30,6 +30,7 @@ public sealed class LowStockController : Controller
             _dbContext,
             maxRetryCount: 3);
 
+        var today = DateOnly.FromDateTime(DateTime.UtcNow.AddMinutes(330));
         var lowStockRows = await lowStockExecutionStrategy.ExecuteAsync(
             () => _dbContext.ProductBatches
                 .AsNoTracking()
@@ -38,6 +39,7 @@ public sealed class LowStockController : Controller
                     batch.Product.IsActive &&
                     batch.IsActive &&
                     !batch.IsQuarantined &&
+                    batch.ExpiryDate >= today &&
                     batch.QuantityOnHand > 0m &&
                     batch.QuantityOnHand < 3m)
                 .OrderBy(batch => batch.Product.ProductName)
@@ -73,6 +75,7 @@ public sealed class LowStockController : Controller
                     !product.Batches.Any(batch =>
                         batch.IsActive &&
                         !batch.IsQuarantined &&
+                        batch.ExpiryDate >= today &&
                         batch.QuantityOnHand > 0m))
                 .Select(product => new LowStockQueryRow
                 {
@@ -118,9 +121,9 @@ public sealed class LowStockController : Controller
         // accurately show Remove for out-of-stock products already in that list.
         var savedReorderItems = await _dbContext.ReorderListItems
             .AsNoTracking()
-            .Include(item => item.Product)
             .Where(item => item.ProfileId == profileId)
             .ToListAsync(cancellationToken);
+        var reorderIndex = new ReorderIndex(savedReorderItems);
 
         var rows = lowStockRows
             .Concat(outOfStockRows)
@@ -131,21 +134,7 @@ public sealed class LowStockController : Controller
 
         var items = rows.Select(row =>
         {
-            var savedReorderItem = savedReorderItems.FirstOrDefault(saved =>
-                saved.ProductId == row.ProductId ||
-                (!saved.ProductId.HasValue &&
-                    ((row.CatalogId.HasValue &&
-                        (saved.CatalogId == row.CatalogId ||
-                         saved.Product != null && saved.Product.CatalogId == row.CatalogId)) ||
-                     (!string.IsNullOrWhiteSpace(row.Barcode) &&
-                        ((saved.Barcode != null &&
-                          string.Equals(saved.Barcode.Trim(), row.Barcode.Trim(), StringComparison.OrdinalIgnoreCase)) ||
-                         (saved.Product?.Barcode != null &&
-                          string.Equals(saved.Product.Barcode.Trim(), row.Barcode.Trim(), StringComparison.OrdinalIgnoreCase)))) ||
-                     string.Equals(
-                         (saved.Product?.ProductName ?? saved.ProductName ?? string.Empty).Trim(),
-                         row.ProductName.Trim(),
-                         StringComparison.OrdinalIgnoreCase))));
+            var savedReorderItem = reorderIndex.Find(row.ProductId, row.CatalogId, row.Barcode, row.ProductName);
 
             return new LowStockItemViewModel
             {

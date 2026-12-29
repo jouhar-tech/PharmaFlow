@@ -26,6 +26,7 @@
           novalidate>
         @Html.AntiForgeryToken()
         <input type="hidden" asp-for="PaymentMethod" id="billingPaymentMethod" value="Cash" />
+        <input type="hidden" asp-for="CheckoutId" />
         <input type="hidden" asp-for="ItemsJson" id="billingItemsJson" />
 
         @if (!string.IsNullOrWhiteSpace(billingError))
@@ -242,6 +243,10 @@
                     <input id="billingCatalogPurchasePrice" type="number" min="0"
                            max="999999999" step="0.01" inputmode="decimal"
                            placeholder="Optional" />
+                </div>
+                <div class="billing-catalog-stock-field">
+                    <label for="billingCatalogMrp">MRP / unit (defaults to selling price)</label>
+                    <input id="billingCatalogMrp" type="number" min="0.01" max="999999999" step="0.01" />
                 </div>
                 <div class="billing-catalog-stock-field">
                     <label for="billingCatalogSellingPrice">Selling price / unit *</label>
@@ -525,13 +530,16 @@
             const rows = [];
 
             for (const product of state.inventorySearchProducts) {
+                let earlierBatch = null;
                 for (const batch of (product.batches || [])) {
                     const batchId = Number(batch.batchId);
                     const availableQty = Number(batch.quantityOnHand || 0);
                     const sellingPrice = Number(batch.sellingUnitPrice || 0);
-                    const disabled = sellingPrice <= 0 || availableQty <= 0;
+                    const disabled = sellingPrice <= 0 || availableQty <= 0 || earlierBatch !== null;
                     const selectedItem = state.items.get(batchId);
                     const selectedQuantity = selectedItem ? selectedItem.quantity : 0;
+                    const guidance = earlierBatch === null ? "" : " · Use " + escapeHtml(earlierBatch) + " first";
+                    if (earlierBatch === null && selectedQuantity < availableQty) earlierBatch = batch.batchNumber;
 
                     rows.push(`
                         <div class="billing-search-result" data-batch-id="${batchId}">
@@ -547,7 +555,7 @@
                                     ${disabled ? "disabled" : ""}>
                                 <span class="billing-search-result-copy">
                                     <strong>${escapeHtml(product.productName)}</strong>
-                                    <small>Batch ${escapeHtml(batch.batchNumber)} · Exp ${escapeHtml(batch.expiryDate)}</small>
+                                    <small>Batch ${escapeHtml(batch.batchNumber)} · Exp ${escapeHtml(batch.expiryDate)}${guidance}</small>
                                 </span>
                                 <span class="billing-search-result-stock">
                                     <span>Stock</span>
@@ -800,6 +808,7 @@
             catalogQuantityToBill.value = "1";
             catalogPurchasePrice.value = "";
             catalogSellingPrice.value = "";
+            document.getElementById("billingCatalogMrp").value = "";
             catalogGstRate.value = product.gstRate == null
                 ? ""
                 : String(Number(product.gstRate));
@@ -879,6 +888,7 @@
                 purchaseUnitPrice: catalogPurchasePrice.value === ""
                     ? null
                     : Number(catalogPurchasePrice.value),
+                mrp: Number(document.getElementById("billingCatalogMrp").value || catalogSellingPrice.value),
                 sellingUnitPrice: Number(catalogSellingPrice.value),
                 gstRate: catalogGstRate.value === ""
                     ? null

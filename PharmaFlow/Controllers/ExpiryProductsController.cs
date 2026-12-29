@@ -20,89 +20,21 @@ public sealed class ExpiryProductsController : Controller
     public async Task<IActionResult> Index(
         string? search,
         string? filter,
-        CancellationToken cancellationToken)
+        CancellationToken cancellationToken, [FromQuery(Name = "pg")] int page = 1)
     {
-        var data = await LoadExpiryDataAsync(cancellationToken);
-
-        var normalizedSearch = search?.Trim() ?? string.Empty;
-        var normalizedFilter = (filter ?? "all").Trim().ToLowerInvariant();
-
-        IEnumerable<ExpiryProductItemViewModel> products = data.AtRiskProducts;
-
-        if (normalizedFilter == "critical")
-        {
-            products = products.Where(item => item.DaysLeft >= 0 && item.DaysLeft <= 30);
-        }
-        else if (normalizedFilter == "upcoming")
-        {
-            products = products.Where(item => item.DaysLeft > 30 && item.DaysLeft <= 60);
-        }
-        else if (normalizedFilter == "expired")
-        {
-            products = products.Where(item => item.DaysLeft < 0);
-        }
-
-        if (!string.IsNullOrWhiteSpace(normalizedSearch))
-        {
-            products = products.Where(item =>
-                item.ProductName.Contains(normalizedSearch, StringComparison.OrdinalIgnoreCase) ||
-                item.BatchNumber.Contains(normalizedSearch, StringComparison.OrdinalIgnoreCase));
-        }
-
-        return View(new ExpiringProductsViewModel
-        {
-            CriticalCount = data.CriticalCount,
-            UpcomingCount = data.UpcomingCount,
-            ExpiredCount = data.ExpiredCount,
-            AllCount = data.AllCount,
-            AtRiskValue = data.AtRiskValue,
-            Products = products.ToList(),
-            ViewMode = normalizedFilter,
-            SearchTerm = normalizedSearch
-        });
-    }
-
-    [HttpGet]
-    public async Task<IActionResult> Critical(CancellationToken cancellationToken)
-    {
-        var data = await LoadExpiryDataAsync(cancellationToken);
-
-        return View("Products", new ExpiringProductsViewModel
-        {
-            CriticalCount = data.CriticalCount,
-            UpcomingCount = data.UpcomingCount,
-            AtRiskValue = data.AtRiskValue,
-            Products = data.CriticalProducts,
-            ViewMode = "critical"
-        });
-    }
-
-    [HttpGet]
-    public async Task<IActionResult> Upcoming(CancellationToken cancellationToken)
-    {
-        var data = await LoadExpiryDataAsync(cancellationToken);
-
-        return View("Products", new ExpiringProductsViewModel
-        {
-            CriticalCount = data.CriticalCount,
-            UpcomingCount = data.UpcomingCount,
-            AtRiskValue = data.AtRiskValue,
-            Products = data.UpcomingProducts,
-            ViewMode = "upcoming"
-        });
-    }
-
-    private async Task<ExpiryData> LoadExpiryDataAsync(CancellationToken cancellationToken)
-    {
+        if (page < 1 || page > int.MaxValue / 50) return BadRequest();
+        var mode = filter?.Trim().ToLowerInvariant();
+        if (mode is not ("critical" or "upcoming" or "expired")) mode = "all";
+        var term = search?.Trim().ToLowerInvariant() ?? "";
         var profileIdValue = HttpContext.Session.GetString("ProfileId");
         if (!long.TryParse(profileIdValue, out var profileId))
-            return new ExpiryData();
+            return Unauthorized();
 
         var today = DateOnly.FromDateTime(
         DateTimeOffset.UtcNow.ToOffset(TimeSpan.FromHours(5.5)).DateTime);
         var ninetyDaysFromToday = today.AddDays(90);
 
-        var rows = await _dbContext.ProductBatches
+        var stock = _dbContext.ProductBatches
             .AsNoTracking()
             .Where(batch =>
                 batch.Product.ProfileId == profileId &&
@@ -110,8 +42,32 @@ public sealed class ExpiryProductsController : Controller
                 batch.IsActive &&
                 !batch.IsQuarantined &&
                 batch.QuantityOnHand > 0 &&
-                batch.ExpiryDate <= ninetyDaysFromToday)
-            .OrderBy(batch => batch.ExpiryDate)
+                batch.ExpiryDate <= ninetyDaysFromToday);
+        var criticalEnd = today.AddDays(30);
+        var upcomingEnd = today.AddDays(60);
+        var totals = await stock.GroupBy(b => 1).Select(g => new
+        {
+            All = g.Count(),
+            Critical = g.Count(b => b.ExpiryDate >= today && b.ExpiryDate <= criticalEnd),
+            Upcoming = g.Count(b => b.ExpiryDate > criticalEnd && b.ExpiryDate <= upcomingEnd),
+            Expired = g.Count(b => b.ExpiryDate < today),
+            Value = g.Sum(b => b.ExpiryDate < today ? 0m : b.QuantityOnHand *
+                (b.PurchaseUnitPrice > 0m ? b.PurchaseUnitPrice : b.SellingUnitPrice))
+        }).SingleOrDefaultAsync(cancellationToken);
+
+        var matches = mode switch
+        {
+            "critical" => stock.Where(b => b.ExpiryDate >= today && b.ExpiryDate <= criticalEnd),
+            "upcoming" => stock.Where(b => b.ExpiryDate > criticalEnd && b.ExpiryDate <= upcomingEnd),
+            "expired" => stock.Where(b => b.ExpiryDate < today),
+            _ => stock
+        };
+        if (term.Length > 0)
+            matches = matches.Where(b => b.Product.ProductName.ToLower().Contains(term)
+                || b.BatchNumber.ToLower().Contains(term));
+
+        var rows = await matches.OrderBy(b => b.ExpiryDate).ThenBy(b => b.BatchId)
+            .Skip((page - 1) * 50).Take(51)
             .Select(batch => new
             {
                 ProductId = batch.ProductId,
@@ -125,7 +81,7 @@ public sealed class ExpiryProductsController : Controller
             })
             .ToListAsync(cancellationToken);
 
-        var expiryItems = rows
+        var expiryItems = rows.Take(50)
             .Select(row => new ExpiryProductItemViewModel
             {
                 ProductId = row.ProductId,
@@ -141,42 +97,24 @@ public sealed class ExpiryProductsController : Controller
             })
             .ToList();
 
-        var critical = expiryItems
-            .Where(row => row.DaysLeft >= 0 && row.DaysLeft <= 30)
-            .ToList();
-
-        var upcoming = expiryItems
-            .Where(row => row.DaysLeft > 30 && row.DaysLeft <= 60)
-            .ToList();
-
-        var expired = expiryItems
-            .Where(row => row.DaysLeft < 0)
-            .ToList();
-
-        return new ExpiryData
+        return View("Index", new ExpiringProductsViewModel
         {
-            CriticalCount = critical.Count,
-            UpcomingCount = upcoming.Count,
-            ExpiredCount = expired.Count,
-            AllCount = expiryItems.Count,
-            AtRiskValue = expiryItems
-                .Where(row => row.DaysLeft >= 0 && row.DaysLeft <= 90)
-                .Sum(row => row.TotalValue),
-            CriticalProducts = critical,
-            UpcomingProducts = upcoming,
-            AtRiskProducts = expiryItems
-        };
+            CriticalCount = totals?.Critical ?? 0,
+            UpcomingCount = totals?.Upcoming ?? 0,
+            ExpiredCount = totals?.Expired ?? 0,
+            AllCount = totals?.All ?? 0,
+            AtRiskValue = totals?.Value ?? 0m,
+            Products = expiryItems,
+            ViewMode = mode,
+            SearchTerm = search?.Trim() ?? "",
+            PageNumber = page,
+            HasNext = rows.Count > 50
+        });
     }
 
-    private sealed class ExpiryData
-    {
-        public int CriticalCount { get; init; }
-        public int UpcomingCount { get; init; }
-        public int ExpiredCount { get; init; }
-        public int AllCount { get; init; }
-        public decimal AtRiskValue { get; init; }
-        public IReadOnlyList<ExpiryProductItemViewModel> CriticalProducts { get; init; } = Array.Empty<ExpiryProductItemViewModel>();
-        public IReadOnlyList<ExpiryProductItemViewModel> UpcomingProducts { get; init; } = Array.Empty<ExpiryProductItemViewModel>();
-        public IReadOnlyList<ExpiryProductItemViewModel> AtRiskProducts { get; init; } = Array.Empty<ExpiryProductItemViewModel>();
-    }
+    [HttpGet]
+    public IActionResult Critical() => RedirectToAction(nameof(Index), new { filter = "critical" });
+
+    [HttpGet]
+    public IActionResult Upcoming() => RedirectToAction(nameof(Index), new { filter = "upcoming" });
 }

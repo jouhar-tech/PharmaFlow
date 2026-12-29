@@ -73,6 +73,7 @@ public sealed class ReorderController : Controller
             .Distinct()
             .ToArray();
 
+        var today = DateOnly.FromDateTime(DateTime.UtcNow.AddMinutes(330));
         var stockTotals = productIds.Length == 0
             ? new Dictionary<long, decimal>()
             : await _dbContext.ProductBatches
@@ -81,6 +82,7 @@ public sealed class ReorderController : Controller
                     productIds.Contains(batch.ProductId) &&
                     batch.IsActive &&
                     !batch.IsQuarantined &&
+                    batch.ExpiryDate >= today &&
                     batch.QuantityOnHand > 0)
                 .GroupBy(batch => batch.ProductId)
                 .Select(group => new
@@ -269,12 +271,14 @@ public sealed class ReorderController : Controller
             return RedirectToAction(nameof(Index));
         }
 
+        var today = DateOnly.FromDateTime(DateTime.UtcNow.AddMinutes(330));
         var currentQuantity = await _dbContext.ProductBatches
             .AsNoTracking()
             .Where(batch =>
                 batch.ProductId == productId &&
                 batch.IsActive &&
                 !batch.IsQuarantined &&
+                batch.ExpiryDate >= today &&
                 batch.QuantityOnHand > 0)
             .SumAsync(batch => (decimal?)batch.QuantityOnHand, cancellationToken) ?? 0m;
 

@@ -143,9 +143,11 @@ public sealed class InventoryController : Controller
                 {
                     p.ProductId,
                     p.ProductName,
+                    LatestSale = p.Batches.OrderByDescending(b => b.UpdatedAt)
+                        .Select(b => (decimal?)b.SellingUnitPrice).FirstOrDefault(),
                     LatestMrp = p.Batches
                         .OrderByDescending(b => b.UpdatedAt)
-                        .Select(b => (decimal?)b.SellingUnitPrice)
+                        .Select(b => b.Mrp ?? (decimal?)b.SellingUnitPrice)
                         .FirstOrDefault(),
                     LatestPurchasePrice = p.Batches
                         .OrderByDescending(b => b.UpdatedAt)
@@ -158,6 +160,7 @@ public sealed class InventoryController : Controller
                 return NotFound();
 
             model.ProductName = product.ProductName;
+            model.SellingPrice = product.LatestSale;
             model.Mrp = product.LatestMrp is > 0m ? product.LatestMrp : null;
             model.PurchaseUnitPrice = product.LatestPurchasePrice;
         }
@@ -208,6 +211,7 @@ public sealed class InventoryController : Controller
                     .OrderByDescending(b => b.UpdatedAt)
                     .Select(b => new
                     {
+                        b.Mrp,
                         b.SellingUnitPrice,
                         b.PurchaseUnitPrice
                     })
@@ -218,7 +222,8 @@ public sealed class InventoryController : Controller
                 model.ExternalSource = null;
                 model.ExternalId = null;
                 model.ProductName = existingProduct.ProductName;
-                model.Mrp = latestBatch?.SellingUnitPrice is > 0m ? latestBatch.SellingUnitPrice : null;
+                model.SellingPrice = latestBatch?.SellingUnitPrice;
+                model.Mrp = latestBatch?.Mrp ?? latestBatch?.SellingUnitPrice;
                 model.PurchaseUnitPrice = latestBatch?.PurchaseUnitPrice;
             }
             else
@@ -292,7 +297,9 @@ public sealed class InventoryController : Controller
             ModelState.AddModelError(nameof(model.Quantity), "Enter a quantity greater than 0.");
 
         if (model.Mrp is null || model.Mrp <= 0m || model.Mrp > 999_999_999m)
-            ModelState.AddModelError(nameof(model.Mrp), "Enter a selling price greater than 0.");
+            ModelState.AddModelError(nameof(model.Mrp), "Enter a positive MRP.");
+        if (model.SellingPrice > model.Mrp)
+            ModelState.AddModelError(nameof(model.SellingPrice), "Selling price cannot exceed MRP.");
 
         if (model.PurchaseUnitPrice is < 0m or > 999_999_999m)
             ModelState.AddModelError(nameof(model.PurchaseUnitPrice), "Enter a valid purchase price.");
@@ -303,7 +310,7 @@ public sealed class InventoryController : Controller
             return View(model);
 
         var quantityValue = model.Quantity!.Value;
-        var sellingPriceValue = model.Mrp!.Value;
+        var sellingPriceValue = model.SellingPrice ?? model.Mrp!.Value;
 
         await using var transaction = await _dbContext.Database.BeginTransactionAsync(cancellationToken);
 
@@ -514,6 +521,7 @@ public sealed class InventoryController : Controller
                     ExpiryDate = model.ExpiryDate,
                     QuantityOnHand = decimal.Round(quantityValue, 2, MidpointRounding.AwayFromZero),
                     PurchaseUnitPrice = decimal.Round(model.PurchaseUnitPrice ?? 0m, 2, MidpointRounding.AwayFromZero),
+                    Mrp = model.Mrp,
                     SellingUnitPrice = decimal.Round(sellingPriceValue, 2, MidpointRounding.AwayFromZero),
                     IsQuarantined = false,
                     IsActive = true,
@@ -531,6 +539,7 @@ public sealed class InventoryController : Controller
                 existingBatch.QuantityOnHand = decimal.Round(quantityValue, 2, MidpointRounding.AwayFromZero);
                 if (model.PurchaseUnitPrice.HasValue)
                     existingBatch.PurchaseUnitPrice = decimal.Round(model.PurchaseUnitPrice.Value, 2, MidpointRounding.AwayFromZero);
+                existingBatch.Mrp = model.Mrp;
                 existingBatch.SellingUnitPrice = decimal.Round(sellingPriceValue, 2, MidpointRounding.AwayFromZero);
                 existingBatch.IsActive = true;
                 existingBatch.UpdatedAt = now;
@@ -600,6 +609,7 @@ public sealed class InventoryController : Controller
                     ExpiryDate = b.ExpiryDate,
                     QuantityOnHand = b.QuantityOnHand,
                     PurchaseUnitPrice = b.PurchaseUnitPrice,
+                    Mrp = b.Mrp,
                     SellingUnitPrice = b.SellingUnitPrice,
                     SupplierId = b.SupplierId,
                     Location = b.Location,
@@ -669,6 +679,7 @@ public sealed class InventoryController : Controller
                 ExpiryDate = b.ExpiryDate,
                 QuantityOnHand = b.QuantityOnHand,
                 PurchaseUnitPrice = b.PurchaseUnitPrice,
+                Mrp = b.Mrp,
                 SellingUnitPrice = b.SellingUnitPrice,
                 SupplierId = b.SupplierId,
                 Location = b.Location,
@@ -723,6 +734,7 @@ public sealed class InventoryController : Controller
         decimal quantityOnHand,
         decimal purchaseUnitPrice,
         decimal sellingUnitPrice,
+        decimal? mrp,
         DateOnly expiryDate,
         string? manufacturer,
         decimal? gstRate,
@@ -775,7 +787,8 @@ public sealed class InventoryController : Controller
             ModelState.AddModelError(nameof(quantityOnHand), "Quantity is invalid.");
 
         if (purchaseUnitPrice < 0m || purchaseUnitPrice > 999_999_999m ||
-            sellingUnitPrice < 0m || sellingUnitPrice > 999_999_999m)
+            sellingUnitPrice < 0m || sellingUnitPrice > 999_999_999m || mrp is <= 0 or > 999_999_999m ||
+            sellingUnitPrice > (mrp ?? batch.Mrp))
             ModelState.AddModelError(nameof(purchaseUnitPrice), "Price is invalid.");
 
         if (!ModelState.IsValid)
@@ -807,6 +820,7 @@ public sealed class InventoryController : Controller
         batch.BatchNumber = normalizedBatch!;
         batch.QuantityOnHand = decimal.Round(quantityOnHand, 2, MidpointRounding.AwayFromZero);
         batch.PurchaseUnitPrice = decimal.Round(purchaseUnitPrice, 2, MidpointRounding.AwayFromZero);
+        batch.Mrp = mrp ?? batch.Mrp;
         batch.SellingUnitPrice = decimal.Round(sellingUnitPrice, 2, MidpointRounding.AwayFromZero);
         batch.ExpiryDate = expiryDate;
         batch.UpdatedAt = DateTime.UtcNow;
@@ -921,7 +935,7 @@ public sealed class InventoryController : Controller
             return BadRequest(new { message = "Quantity is invalid." });
 
         if (purchaseUnitPrice < 0m || purchaseUnitPrice > 999_999_999m ||
-            sellingUnitPrice < 0m || sellingUnitPrice > 999_999_999m)
+            sellingUnitPrice < 0m || sellingUnitPrice > 999_999_999m || sellingUnitPrice > batch.Mrp)
             return BadRequest(new { message = "Price is invalid." });
 
         var duplicateBatch = await _dbContext.ProductBatches
@@ -1167,33 +1181,19 @@ public sealed class InventoryController : Controller
         var reorderQueryStopwatch = Stopwatch.StartNew();
         var savedReorderItems = await _dbContext.ReorderListItems
             .AsNoTracking()
-            .Include(item => item.Product)
             .Where(item => item.ProfileId == profileId)
             .ToListAsync(cancellationToken);
+        var reorderIndex = new ReorderIndex(savedReorderItems);
         reorderQueryStopwatch.Stop();
 
         var mappingStopwatch = Stopwatch.StartNew();
         var items = rows.Select(row =>
         {
             var daysLeft = row.ExpiryDate.DayNumber - today.DayNumber;
-            var isLowStock = row.Quantity < 3;
+            var isLowStock = daysLeft >= 0 && row.Quantity < 3;
             var isExpiring = daysLeft >= 0 && daysLeft <= 90;
 
-            var savedReorderItem = savedReorderItems.FirstOrDefault(saved =>
-                saved.ProductId == row.ProductId ||
-                (!saved.ProductId.HasValue &&
-                    ((row.CatalogId.HasValue &&
-                        (saved.CatalogId == row.CatalogId ||
-                         saved.Product != null && saved.Product.CatalogId == row.CatalogId)) ||
-                     (!string.IsNullOrWhiteSpace(row.Barcode) &&
-                        ((saved.Barcode != null &&
-                          string.Equals(saved.Barcode.Trim(), row.Barcode.Trim(), StringComparison.OrdinalIgnoreCase)) ||
-                         (saved.Product?.Barcode != null &&
-                          string.Equals(saved.Product.Barcode.Trim(), row.Barcode.Trim(), StringComparison.OrdinalIgnoreCase)))) ||
-                     string.Equals(
-                         (saved.Product?.ProductName ?? saved.ProductName ?? string.Empty).Trim(),
-                         row.ProductName.Trim(),
-                         StringComparison.OrdinalIgnoreCase))));
+            var savedReorderItem = reorderIndex.Find(row.ProductId, row.CatalogId, row.Barcode, row.ProductName);
 
             return new InventoryItemViewModel
             {

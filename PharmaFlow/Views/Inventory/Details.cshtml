@@ -162,6 +162,14 @@
                             <span>MRP</span>
                             <span class="inventory-details-v2-input-wrap">
                                 <span aria-hidden="true">₹</span>
+                                <input type="number" name="mrp" min="0.01" step="0.01" max="999999999"
+                                       placeholder="Unknown" value="@(batch.Mrp?.ToString(System.Globalization.CultureInfo.InvariantCulture))" />
+                            </span>
+                        </label>
+                        <label class="inventory-details-v2-field inventory-details-v2-money-field">
+                            <span>Selling price</span>
+                            <span class="inventory-details-v2-input-wrap">
+                                <span aria-hidden="true">₹</span>
                                 <input type="number"
                                        name="sellingUnitPrice"
                                        value="@batch.SellingUnitPrice.ToString(System.Globalization.CultureInfo.InvariantCulture)"

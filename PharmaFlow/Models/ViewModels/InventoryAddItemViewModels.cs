@@ -23,10 +23,13 @@ public sealed class InventoryAddItemViewModel
     [Display(Name = "Quantity")]
     public decimal? Quantity { get; set; }
 
-    [Required(ErrorMessage = "Selling price is required.")]
-    [Range(typeof(decimal), "0.01", "999999999", ErrorMessage = "Selling price must be greater than 0.")]
-    [Display(Name = "MRP / Selling Price")]
+    [Required(ErrorMessage = "MRP is required.")]
+    [Range(typeof(decimal), "0.01", "999999999", ErrorMessage = "MRP must be greater than 0.")]
+    [Display(Name = "MRP")]
     public decimal? Mrp { get; set; }
+
+    [Range(typeof(decimal), "0.01", "999999999")]
+    public decimal? SellingPrice { get; set; }
 
     [Range(0, 999999999, ErrorMessage = "Purchase price must be zero or a valid positive amount.")]
     [Display(Name = "Purchase Price")]

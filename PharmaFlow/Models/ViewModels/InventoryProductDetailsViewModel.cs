@@ -31,6 +31,7 @@ public sealed class InventoryBatchDetailsViewModel
     public DateOnly ExpiryDate { get; init; }
     public decimal QuantityOnHand { get; init; }
     public decimal PurchaseUnitPrice { get; init; }
+    public decimal? Mrp { get; init; }
     public decimal SellingUnitPrice { get; init; }
     public long? SupplierId { get; init; }
     public string? Location { get; init; }

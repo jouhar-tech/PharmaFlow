@@ -32,7 +32,7 @@ public sealed class BillingController : Controller
     [HttpGet]
     public IActionResult Create()
     {
-        return View(new CreateBillViewModel());
+        return View(new CreateBillViewModel { CheckoutId = Guid.NewGuid() });
     }
 
     [HttpGet]
@@ -58,6 +58,9 @@ public sealed class BillingController : Controller
             _dbContext,
             maxRetryCount: 3);
 
+        var todayIndia = DateOnly.FromDateTime(
+            DateTimeOffset.UtcNow.ToOffset(TimeSpan.FromHours(5.5)).DateTime);
+
         // Return only the fields required by the billing search UI.
         var products = await searchExecutionStrategy.ExecuteAsync(
             () => _dbContext.Products
@@ -65,6 +68,8 @@ public sealed class BillingController : Controller
                 .Where(p =>
                     p.ProfileId == profileId &&
                     p.IsActive &&
+                    p.Batches.Any(b => b.IsActive && !b.IsQuarantined &&
+                        b.QuantityOnHand > 0 && b.ExpiryDate >= todayIndia) &&
                     (EF.Functions.ILike(p.ProductName, pattern, "\\") ||
                      (p.GenericName != null && EF.Functions.ILike(p.GenericName, pattern, "\\")) ||
                      (p.BrandName != null && EF.Functions.ILike(p.BrandName, pattern, "\\")) ||
@@ -84,9 +89,6 @@ public sealed class BillingController : Controller
             return Ok(Array.Empty<BillingSearchResultViewModel>());
 
         var productIds = products.Select(p => p.ProductId).ToList();
-        var todayIndia = DateOnly.FromDateTime(
-            DateTimeOffset.UtcNow.ToOffset(TimeSpan.FromHours(5.5)).DateTime);
-
         // EF Core cannot translate grouped Top-N consistently across providers.
         // Fetch only the required saleable batch columns, then cap batches per
         // matched product in memory. At most 12 products are searched.
@@ -109,13 +111,15 @@ public sealed class BillingController : Controller
                     b.BatchNumber,
                     b.ExpiryDate,
                     b.QuantityOnHand,
+                    b.Mrp,
                     b.SellingUnitPrice
                 })
                 .ToListAsync(cancellationToken));
 
         var batchesByProduct = batches
             .GroupBy(b => b.ProductId)
-            .ToDictionary(g => g.Key, g => g.Take(8).ToList());
+            .ToDictionary(g => g.Key, g => g.OrderBy(b => b.ExpiryDate)
+                .ThenBy(b => b.BatchNumber, StringComparer.Ordinal).ThenBy(b => b.BatchId).Take(50).ToList());
 
         var results = products
             .Where(p => batchesByProduct.ContainsKey(p.ProductId))
@@ -133,7 +137,7 @@ public sealed class BillingController : Controller
                         ExpiryDate = b.ExpiryDate,
                         QuantityOnHand = b.QuantityOnHand,
                         SellingUnitPrice = b.SellingUnitPrice,
-                        Mrp = b.SellingUnitPrice
+                        Mrp = b.Mrp ?? b.SellingUnitPrice
                     })
                     .ToList()
             })
@@ -215,6 +219,9 @@ public sealed class BillingController : Controller
             request.QuantityToBill > request.AvailableQuantity ||
             request.QuantityToBill > 999_999m)
             return BadRequest(new { message = "Quantity to bill must be greater than zero and cannot exceed the physical quantity available." });
+
+        if (request.Mrp is > 999_999_999m || request.Mrp < request.SellingUnitPrice)
+            return BadRequest(new { message = "MRP must cover the selling price." });
 
         if (request.SellingUnitPrice <= 0m || request.SellingUnitPrice > 999_999_999m)
             return BadRequest(new { message = "Enter a valid per-unit selling price." });
@@ -410,6 +417,7 @@ public sealed class BillingController : Controller
                     request.AvailableQuantity,
                     2,
                     MidpointRounding.AwayFromZero);
+                existingBatch.Mrp = request.Mrp ?? request.SellingUnitPrice;
                 existingBatch.SellingUnitPrice = decimal.Round(
                     request.SellingUnitPrice,
                     2,
@@ -439,6 +447,7 @@ public sealed class BillingController : Controller
                         request.PurchaseUnitPrice ?? 0m,
                         2,
                         MidpointRounding.AwayFromZero),
+                    Mrp = request.Mrp ?? request.SellingUnitPrice,
                     SellingUnitPrice = decimal.Round(
                         request.SellingUnitPrice,
                         2,
@@ -467,7 +476,7 @@ public sealed class BillingController : Controller
                     expiryDate = existingBatch.ExpiryDate,
                     availableQty = existingBatch.QuantityOnHand,
                     unitPrice = existingBatch.SellingUnitPrice,
-                    mrp = existingBatch.SellingUnitPrice,
+                    mrp = existingBatch.Mrp,
                     gstRate = effectiveGstRate.Value
                 },
                 quantityToBill = request.QuantityToBill
@@ -544,7 +553,7 @@ public sealed class BillingController : Controller
         }
 
         if (requestedLines.Any(line =>
-                line.BatchId <= 0 ||
+                line is null || line.BatchId <= 0 ||
                 line.Quantity <= 0m ||
                 line.Quantity > 999_999m))
         {
@@ -572,27 +581,52 @@ public sealed class BillingController : Controller
 
         lines = lines.OrderBy(line => line.BatchId).ToList();
 
-        var profile = await _dbContext.Profiles
-            .AsNoTracking()
-            .Where(p => p.Id == profileId)
-            .Select(p => new
-            {
-                p.BusinessName,
-                p.PhoneNumber,
-                p.Email,
-                p.UpiQrCodeUrl
-            })
-            .SingleOrDefaultAsync(cancellationToken);
+        if (model.CheckoutId == Guid.Empty)
+            return BadRequest("Reopen billing to start a new checkout.");
 
-        if (profile is null)
-            return Unauthorized();
-
-        await using var transaction = await _dbContext.Database.BeginTransactionAsync(
-            IsolationLevel.Serializable,
-            cancellationToken);
-
+        var hash = Convert.ToHexString(SHA256.HashData(JsonSerializer.SerializeToUtf8Bytes(
+            new { lines, paymentMethod, customerName, phoneNumber })));
         try
         {
+            return await WriteRetry.RunAsync(_dbContext, GenerateOnceAsync, cancellationToken);
+        }
+        catch (Exception ex) when (!cancellationToken.IsCancellationRequested)
+        {
+            _logger.LogError(ex, "Unconfirmed checkout {CheckoutId}", model.CheckoutId);
+            return StatusCode(503, "Unable to confirm payment. Refresh to retry this same request or check Bills before starting a new sale.");
+        }
+
+        async Task<IActionResult> GenerateOnceAsync()
+        {
+            await using var transaction = await _dbContext.Database.BeginTransactionAsync(
+                IsolationLevel.Serializable,
+                cancellationToken);
+
+            var prior = await _dbContext.SalesBills.AsNoTracking()
+                .Where(b => b.ProfileId == profileId && b.CheckoutId == model.CheckoutId)
+                .Select(b => new { b.BillId, b.CheckoutHash }).SingleOrDefaultAsync(cancellationToken);
+            if (prior != null)
+            {
+                if (prior.CheckoutHash != hash)
+                    return Conflict("This checkout already has a different bill. Check Bills and reopen billing.");
+                return RedirectToAction("Details", "Bills", new { billId = prior.BillId });
+            }
+
+            var profile = await _dbContext.Profiles
+                .AsNoTracking()
+                .Where(p => p.Id == profileId)
+                .Select(p => new
+                {
+                    p.BusinessName,
+                    p.PhoneNumber,
+                    p.Email,
+                    p.UpiQrCodeUrl
+                })
+                .SingleOrDefaultAsync(cancellationToken);
+
+            if (profile is null)
+                return Unauthorized();
+
             var batchIds = lines.Select(line => line.BatchId).ToList();
 
             var batches = await _dbContext.ProductBatches
@@ -613,7 +647,7 @@ public sealed class BillingController : Controller
             {
                 var batch = batchById[line.BatchId];
 
-                if (!batch.IsActive || batch.IsQuarantined)
+                if (!batch.Product.IsActive || !batch.IsActive || batch.IsQuarantined)
                     return await BillingErrorAsync(transaction, $"Batch {batch.BatchNumber} is not available for sale.");
 
                 if (batch.ExpiryDate < today)
@@ -624,6 +658,8 @@ public sealed class BillingController : Controller
                         transaction,
                         $"{batch.Product.ProductName} has only {batch.QuantityOnHand:0.##} units available.");
 
+                if (batch.Mrp < batch.SellingUnitPrice)
+                    return await BillingErrorAsync(transaction, "Selling price exceeds batch MRP.");
                 if (batch.SellingUnitPrice <= 0)
                     return await BillingErrorAsync(
                         transaction,
@@ -640,6 +676,16 @@ public sealed class BillingController : Controller
                         transaction,
                         $"{batch.Product.ProductName} exceeds the maximum billable amount for a single line.");
             }
+
+            var productIds = batches.Select(b => b.ProductId).Distinct().ToArray();
+            var available = await _dbContext.ProductBatches.AsNoTracking()
+                .Where(b => productIds.Contains(b.ProductId) && b.Product.ProfileId == profileId &&
+                    b.IsActive && !b.IsQuarantined && b.QuantityOnHand > 0 && b.ExpiryDate >= today)
+                .ToListAsync(cancellationToken);
+            var skipped = CheckoutRules.FirstSkippedBatch(available, lines.ToDictionary(l => l.BatchId, l => l.Quantity));
+            if (skipped != null)
+                return await BillingErrorAsync(transaction,
+                    $"Use batch {skipped.BatchNumber} expiring {skipped.ExpiryDate:dd MMM yyyy} first for {batchById.Values.First(b => b.ProductId == skipped.ProductId).Product.ProductName}.");
 
             var itemResults = new List<CreateBillItemViewModel>();
             decimal taxableTotal = 0m;
@@ -676,7 +722,7 @@ public sealed class BillingController : Controller
                     BatchNumber = batch.BatchNumber,
                     ExpiryDate = batch.ExpiryDate,
                     Quantity = line.Quantity,
-                    Mrp = unitPrice,
+                    Mrp = batch.Mrp ?? unitPrice,
                     UnitPrice = unitPrice,
                     GstRate = gstRate,
                     GstAmount = gstAmount,
@@ -758,6 +804,8 @@ public sealed class BillingController : Controller
             {
                 ProfileId = profileId,
                 CustomerId = customer?.CustomerId,
+                CheckoutId = model.CheckoutId,
+                CheckoutHash = hash,
                 BillNumber = billNumber,
                 CustomerName = customerName,
                 CustomerPhone = phoneNumber,
@@ -849,9 +897,9 @@ public sealed class BillingController : Controller
             var generated = new GeneratedBillViewModel
             {
                 BillId = bill.BillId,
-                BusinessName = string.IsNullOrWhiteSpace(profile?.BusinessName) ? "PharmaFlow" : profile.BusinessName!,
-                BusinessPhone = profile?.PhoneNumber,
-                BusinessEmail = profile?.Email,
+                BusinessName = string.IsNullOrWhiteSpace(profile.BusinessName) ? "PharmaFlow" : profile.BusinessName!,
+                BusinessPhone = profile.PhoneNumber,
+                BusinessEmail = profile.Email,
                 InvoiceNumber = bill.BillNumber,
                 InvoiceDate = bill.CreatedAt.AddHours(5.5),
                 CustomerName = bill.CustomerName,
@@ -883,18 +931,6 @@ public sealed class BillingController : Controller
             };
 
             return View("Generated", generated);
-        }
-        catch (Exception ex)
-        {
-            await transaction.RollbackAsync(CancellationToken.None);
-            _logger.LogError(
-                ex,
-                "Failed to generate bill for profile {ProfileId}.",
-                profileId);
-
-            TempData["BillingError"] =
-                "The bill could not be generated. No stock or bill changes were saved.";
-            return RedirectToAction(nameof(Create));
         }
     }
 

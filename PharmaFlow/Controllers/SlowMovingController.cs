@@ -44,6 +44,7 @@ public sealed class SlowMovingController : Controller
                 product.Batches.Any(batch =>
                     batch.IsActive &&
                     !batch.IsQuarantined &&
+                    batch.ExpiryDate >= today &&
                     batch.QuantityOnHand > 0))
             .Select(product => new
             {
@@ -60,6 +61,7 @@ public sealed class SlowMovingController : Controller
                     .Where(batch =>
                         batch.IsActive &&
                         !batch.IsQuarantined &&
+                        batch.ExpiryDate >= today &&
                         batch.QuantityOnHand > 0m)
                     .Select(batch => (DateTime?)batch.UpdatedAt)
                     .Max(),
@@ -67,16 +69,19 @@ public sealed class SlowMovingController : Controller
                     .Where(batch =>
                         batch.IsActive &&
                         !batch.IsQuarantined &&
+                        batch.ExpiryDate >= today &&
                         batch.QuantityOnHand > 0)
                     .Sum(batch => (decimal?)batch.QuantityOnHand) ?? 0m,
                 BatchCount = product.Batches.Count(batch =>
                     batch.IsActive &&
                     !batch.IsQuarantined &&
+                    batch.ExpiryDate >= today &&
                     batch.QuantityOnHand > 0),
                 StockValue = product.Batches
                     .Where(batch =>
                         batch.IsActive &&
                         !batch.IsQuarantined &&
+                        batch.ExpiryDate >= today &&
                         batch.QuantityOnHand > 0)
                     .Sum(batch => (decimal?)(batch.QuantityOnHand * batch.PurchaseUnitPrice)) ?? 0m,
                 LastSoldAt = _dbContext.SalesBillItems

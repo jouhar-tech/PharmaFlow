@@ -103,6 +103,7 @@ namespace PharmaFlow.Controllers
                         product.Batches.Any(batch =>
                             batch.IsActive &&
                             !batch.IsQuarantined &&
+                            batch.ExpiryDate >= today &&
                             batch.QuantityOnHand > 0m))
                     .Select(product => new
                     {
@@ -112,6 +113,7 @@ namespace PharmaFlow.Controllers
                             .Where(batch =>
                                 batch.IsActive &&
                                 !batch.IsQuarantined &&
+                                batch.ExpiryDate >= today &&
                                 batch.QuantityOnHand > 0m)
                             .Select(batch => (DateTime?)batch.UpdatedAt)
                             .Max(),
@@ -126,6 +128,7 @@ namespace PharmaFlow.Controllers
                             .Where(batch =>
                                 batch.IsActive &&
                                 !batch.IsQuarantined &&
+                                batch.ExpiryDate >= today &&
                                 batch.QuantityOnHand > 0m)
                             .Sum(batch => (decimal?)(batch.QuantityOnHand * batch.PurchaseUnitPrice)) ?? 0m
                     })
@@ -169,6 +172,7 @@ namespace PharmaFlow.Controllers
                         batch.Product.IsActive &&
                         batch.IsActive &&
                         !batch.IsQuarantined &&
+                        batch.ExpiryDate >= today &&
                         batch.QuantityOnHand > 0)
                     .GroupBy(_ => 1)
                     .Select(group => new
@@ -198,6 +202,7 @@ namespace PharmaFlow.Controllers
                         !product.Batches.Any(batch =>
                             batch.IsActive &&
                             !batch.IsQuarantined &&
+                            batch.ExpiryDate >= today &&
                             batch.QuantityOnHand > 0m),
                         cancellationToken);
 

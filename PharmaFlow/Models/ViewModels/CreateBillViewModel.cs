@@ -5,6 +5,7 @@ public sealed class CreateBillViewModel
     public string CustomerName { get; set; } = string.Empty;
     public string PhoneNumber { get; set; } = string.Empty;
     public string PaymentMethod { get; set; } = "Cash";
+    public Guid CheckoutId { get; set; }
     public string ItemsJson { get; set; } = string.Empty;
 }
 

@@ -133,7 +133,7 @@
                     </label>
 
                     <label class="inventory-details-v2-field inventory-details-v2-money-field">
-                        <span>MRP / Selling Price <b>*</b></span>
+                        <span>MRP <b>*</b></span>
                         <span class="inventory-details-v2-input-wrap">
                             <span aria-hidden="true">₹</span>
                             <input asp-for="Mrp"
@@ -146,6 +146,11 @@
                                    required />
                         </span>
                         <span asp-validation-for="Mrp" class="inventory-add-v2-error"></span>
+                    </label>
+                    <label class="inventory-details-v2-field">
+                        <span>Selling price (defaults to MRP)</span>
+                        <input asp-for="SellingPrice" type="number" min="0.01" step="0.01" placeholder="Same as MRP" />
+                        <span asp-validation-for="SellingPrice" class="inventory-add-v2-error"></span>
                     </label>
 
                     <label class="inventory-details-v2-field inventory-details-v2-money-field">

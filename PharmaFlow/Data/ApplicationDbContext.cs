@@ -100,6 +100,7 @@ public class ApplicationDbContext : DbContext, IDataProtectionKeyContext
             entity.Property(b => b.ExpiryDate).HasColumnName("expiry_date");
             entity.Property(b => b.QuantityOnHand).HasColumnName("quantity_on_hand");
             entity.Property(b => b.PurchaseUnitPrice).HasColumnName("purchase_unit_price");
+            entity.Property(b => b.Mrp).HasColumnName("mrp");
             entity.Property(b => b.SellingUnitPrice).HasColumnName("selling_unit_price");
             entity.Property(b => b.SupplierId).HasColumnName("supplier_id");
             entity.Property(b => b.Location).HasColumnName("location");
@@ -495,6 +496,10 @@ public class ApplicationDbContext : DbContext, IDataProtectionKeyContext
             entity.Property(b => b.BillId).HasColumnName("bill_id");
             entity.Property(b => b.ProfileId).HasColumnName("profile_id");
             entity.Property(b => b.CustomerId).HasColumnName("customer_id");
+            entity.Property(b => b.CheckoutId).HasColumnName("checkout_id");
+            entity.Property(b => b.CheckoutHash).HasColumnName("checkout_hash");
+            entity.HasIndex(b => new { b.ProfileId, b.CheckoutId }).HasDatabaseName("ux_bill_checkout")
+                .IsUnique().HasFilter("checkout_id IS NOT NULL");
             entity.Property(b => b.BillNumber).HasColumnName("bill_number").HasMaxLength(40);
             entity.Property(b => b.CustomerName).HasColumnName("customer_name").HasMaxLength(120);
             entity.Property(b => b.CustomerPhone).HasColumnName("customer_phone").HasMaxLength(20);
