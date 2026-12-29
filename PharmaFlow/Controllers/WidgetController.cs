@@ -75,7 +75,7 @@ public sealed class WidgetController : ControllerBase
                     batch.ExpiryDate >= today &&
                     batch.ExpiryDate <= ninetyDaysFromToday),
                 LowStockCount = group.Count(batch =>
-                    batch.QuantityOnHand < 3m)
+                    batch.ExpiryDate >= today && batch.QuantityOnHand < 3m)
             })
             .SingleOrDefaultAsync(cancellationToken);
 

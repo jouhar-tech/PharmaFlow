@@ -2,6 +2,8 @@ namespace PharmaFlow.Models.ViewModels;
 
 public sealed class ExpiringProductsViewModel
 {
+    public int PageNumber { get; init; }
+    public bool HasNext { get; init; }
     public int CriticalCount { get; init; }
     public int UpcomingCount { get; init; }
     public int ExpiredCount { get; init; }

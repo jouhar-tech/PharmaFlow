@@ -1118,6 +1118,24 @@ public sealed class InvoiceCaptureController : Controller
         if (model.ImportId <= 0)
             return BadRequest(new { message = "Invalid invoice import." });
 
+        try
+        {
+            return await WriteRetry.RunAsync(_dbContext,
+                () => SaveOnceAsync(profileId, model, cancellationToken), cancellationToken);
+        }
+        catch (Exception ex) when (!cancellationToken.IsCancellationRequested)
+        {
+            _logger.LogError(ex, "Unconfirmed invoice {ImportId} for {ProfileId}", model.ImportId, profileId);
+            model.ErrorMessage = "Save could not be confirmed. Check this invoice in Purchases before retrying the same draft.";
+            return View("Review", model);
+        }
+    }
+
+    private async Task<IActionResult> SaveOnceAsync(long profileId, InvoiceReviewViewModel model,
+        CancellationToken cancellationToken)
+    {
+        await using var transaction = await _dbContext.Database.BeginTransactionAsync(
+            System.Data.IsolationLevel.Serializable, cancellationToken);
         var import = await _dbContext.InvoiceImports
             .Include(item => item.Items)
             .Include(item => item.Pages)
@@ -1458,182 +1476,177 @@ public sealed class InvoiceCaptureController : Controller
             return View("Review", model);
         }
 
-        await using var transaction = await _dbContext.Database.BeginTransactionAsync(cancellationToken);
-
-        try
-        {
-            foreach (var newProduct in newProducts.Values)
-                _dbContext.Products.Add(newProduct);
-
-            await _dbContext.SaveChangesAsync(cancellationToken);
-
-            var now = DateTime.UtcNow;
-            var incomingProductIds = rowProducts.Values
-                .Select(product => product.ProductId)
-                .Where(productId => productId > 0)
-                .Distinct()
-                .ToList();
-
-            // A new receipt is treated as movement for the medicine. Retire all
-            // previous usable on-hand quantities for each product, then apply every
-            // batch contained in this invoice. Old batches remain for traceability.
-            var previousStockBatches = incomingProductIds.Count == 0
-                ? new List<ProductBatch>()
-                : await _dbContext.ProductBatches
-                    .Where(batch =>
-                        incomingProductIds.Contains(batch.ProductId) &&
-                        batch.IsActive &&
-                        !batch.IsQuarantined &&
-                        batch.QuantityOnHand > 0)
-                    .ToListAsync(cancellationToken);
-
-            foreach (var previousBatch in previousStockBatches)
-            {
-                previousBatch.QuantityOnHand = 0m;
-                previousBatch.UpdatedAt = now;
-            }
-
-            var newBatchLookup = new Dictionary<string, ProductBatch>(StringComparer.OrdinalIgnoreCase);
-
-            foreach (var row in aggregateRows)
-            {
-                var key = BatchKey(row.Product.ProductId, row.BatchNumber);
-
-                if (batchLookup.TryGetValue(key, out var existingBatch))
-                {
-                    existingBatch.BatchNumber = row.BatchNumber;
-                    existingBatch.ExpiryDate = row.ExpiryDate;
-                    existingBatch.QuantityOnHand = row.Quantity;
-
-                    if (row.PurchaseUnitPrice is > 0m)
-                    {
-                        existingBatch.PurchaseUnitPrice = decimal.Round(
-                            row.PurchaseUnitPrice.Value,
-                            2,
-                            MidpointRounding.AwayFromZero);
-                    }
-
-                    if (row.Mrp is > 0m)
-                    {
-                        existingBatch.SellingUnitPrice = decimal.Round(
-                            row.Mrp.Value,
-                            2,
-                            MidpointRounding.AwayFromZero);
-                    }
-
-                    existingBatch.IsActive = true;
-                    existingBatch.UpdatedAt = now;
-                    newBatchLookup[key] = existingBatch;
-                }
-                else
-                {
-                    var newBatch = new ProductBatch
-                    {
-                        ProductId = row.Product.ProductId,
-                        BatchNumber = row.BatchNumber,
-                        ExpiryDate = row.ExpiryDate,
-                        QuantityOnHand = row.Quantity,
-                        PurchaseUnitPrice = row.PurchaseUnitPrice is > 0m
-                            ? decimal.Round(row.PurchaseUnitPrice.Value, 2, MidpointRounding.AwayFromZero)
-                            : 0m,
-                        SellingUnitPrice = row.Mrp is > 0m
-                            ? decimal.Round(row.Mrp.Value, 2, MidpointRounding.AwayFromZero)
-                            : 0m,
-                        IsQuarantined = false,
-                        IsActive = true,
-                        CreatedAt = now,
-                        UpdatedAt = now
-                    };
-
-                    _dbContext.ProductBatches.Add(newBatch);
-                    newBatchLookup[key] = newBatch;
-                }
-            }
-
-            await _dbContext.SaveChangesAsync(cancellationToken);
-
-            var importItemsById = import.Items
-                .ToDictionary(item => item.ImportItemId);
-
-            var nextRowNumber = import.Items.Count == 0
-                ? 1
-                : import.Items.Max(item => item.RowNumber) + 1;
-
-            foreach (var item in model.Items)
-            {
-                if (item.Removed)
-                {
-                    if (item.ImportItemId > 0 &&
-                        importItemsById.TryGetValue(item.ImportItemId, out var removedItem))
-                    {
-                        removedItem.ValidationStatus = "removed";
-                        removedItem.ValidationMessage = "Removed during review.";
-                        removedItem.UpdatedAt = DateTime.UtcNow;
-                    }
-
-                    continue;
-                }
-
-                var product = rowProducts[item];
-                var batch = newBatchLookup[BatchKey(product.ProductId, item.BatchNumber, item.ExpiryDate!.Value)];
-
-                InvoiceImportItem entity;
-                if (item.ImportItemId > 0 && importItemsById.TryGetValue(item.ImportItemId, out var existingItem))
-                {
-                    entity = existingItem;
-                }
-                else
-                {
-                    entity = new InvoiceImportItem
-                    {
-                        ImportId = import.ImportId,
-                        RowNumber = nextRowNumber++
-                    };
-                    _dbContext.InvoiceImportItems.Add(entity);
-                }
-
-                entity.RawLine = string.IsNullOrWhiteSpace(entity.RawLine)
-                    ? null
-                    : entity.RawLine;
-                entity.ProductName = item.ProductName.Trim();
-                entity.BatchNumber = item.BatchNumber.Trim();
-                entity.ExpiryDate = item.ExpiryDate;
-                entity.Quantity = item.Quantity;
-                entity.PurchaseUnitPrice = item.PurchaseUnitPrice is > 0m
-                    ? decimal.Round(Math.Min(item.PurchaseUnitPrice.Value, 999_999_999m), 2, MidpointRounding.AwayFromZero)
-                    : null;
-                entity.Mrp = item.Mrp is > 0m
-                    ? decimal.Round(Math.Min(item.Mrp.Value, 999_999_999m), 2, MidpointRounding.AwayFromZero)
-                    : null;
-                entity.Confidence = Math.Clamp(item.Confidence, 0m, 100m);
-                entity.ValidationStatus = "saved";
-                entity.ValidationMessage = "Saved to stock.";
-                entity.MatchedProductId = product.ProductId;
-                entity.SavedBatchId = batch.BatchId;
-                entity.UpdatedAt = DateTime.UtcNow;
-
-                if (entity.CreatedAt == default)
-                    entity.CreatedAt = DateTime.UtcNow;
-            }
-
-            import.Status = "saved";
-            import.RawOcrText = null;
-            import.ErrorMessage = null;
-            import.UpdatedAt = DateTime.UtcNow;
-
-            await _dbContext.SaveChangesAsync(cancellationToken);
-            await transaction.CommitAsync(cancellationToken);
-
+        var claimed = await _dbContext.InvoiceImports
+            .Where(x => x.ImportId == model.ImportId && x.ProfileId == profileId && x.Status == import.Status)
+            .ExecuteUpdateAsync(set => set.SetProperty(x => x.Status, "saved"), cancellationToken);
+        if (claimed != 1)
             return RedirectToAction(nameof(Review), new { id = import.ImportId });
-        }
-        catch (Exception ex)
-        {
-            await transaction.RollbackAsync(CancellationToken.None);
-            _logger.LogError(ex, "Failed to save invoice import {ImportId} for profile {ProfileId}.", import.ImportId, profileId);
 
-            model.ErrorMessage = "The invoice could not be saved. No stock changes were committed. Please try again.";
-            return View("Review", model);
+        foreach (var newProduct in newProducts.Values)
+            _dbContext.Products.Add(newProduct);
+
+        await _dbContext.SaveChangesAsync(cancellationToken);
+
+        var now = DateTime.UtcNow;
+        var incomingProductIds = rowProducts.Values
+            .Select(product => product.ProductId)
+            .Where(productId => productId > 0)
+            .Distinct()
+            .ToList();
+
+        // A new receipt is treated as movement for the medicine. Retire all
+        // previous usable on-hand quantities for each product, then apply every
+        // batch contained in this invoice. Old batches remain for traceability.
+        var previousStockBatches = incomingProductIds.Count == 0
+            ? new List<ProductBatch>()
+            : await _dbContext.ProductBatches
+                .Where(batch =>
+                    incomingProductIds.Contains(batch.ProductId) &&
+                    batch.IsActive &&
+                    !batch.IsQuarantined &&
+                    batch.QuantityOnHand > 0)
+                .ToListAsync(cancellationToken);
+
+        foreach (var previousBatch in previousStockBatches)
+        {
+            previousBatch.QuantityOnHand = 0m;
+            previousBatch.UpdatedAt = now;
         }
+
+        var newBatchLookup = new Dictionary<string, ProductBatch>(StringComparer.OrdinalIgnoreCase);
+
+        foreach (var row in aggregateRows)
+        {
+            var key = BatchKey(row.Product.ProductId, row.BatchNumber);
+
+            if (batchLookup.TryGetValue(key, out var existingBatch))
+            {
+                existingBatch.BatchNumber = row.BatchNumber;
+                existingBatch.ExpiryDate = row.ExpiryDate;
+                existingBatch.QuantityOnHand = row.Quantity;
+
+                if (row.PurchaseUnitPrice is > 0m)
+                {
+                    existingBatch.PurchaseUnitPrice = decimal.Round(
+                        row.PurchaseUnitPrice.Value,
+                        2,
+                        MidpointRounding.AwayFromZero);
+                }
+
+                if (row.Mrp is > 0m)
+                {
+                    existingBatch.Mrp = decimal.Round(row.Mrp.Value, 2, MidpointRounding.AwayFromZero);
+                    existingBatch.SellingUnitPrice = decimal.Round(
+                        row.Mrp.Value,
+                        2,
+                        MidpointRounding.AwayFromZero);
+                }
+
+                existingBatch.IsActive = true;
+                existingBatch.UpdatedAt = now;
+                newBatchLookup[key] = existingBatch;
+            }
+            else
+            {
+                var newBatch = new ProductBatch
+                {
+                    ProductId = row.Product.ProductId,
+                    BatchNumber = row.BatchNumber,
+                    ExpiryDate = row.ExpiryDate,
+                    QuantityOnHand = row.Quantity,
+                    PurchaseUnitPrice = row.PurchaseUnitPrice is > 0m
+                        ? decimal.Round(row.PurchaseUnitPrice.Value, 2, MidpointRounding.AwayFromZero)
+                        : 0m,
+                    Mrp = row.Mrp,
+                    SellingUnitPrice = row.Mrp is > 0m
+                        ? decimal.Round(row.Mrp.Value, 2, MidpointRounding.AwayFromZero)
+                        : 0m,
+                    IsQuarantined = false,
+                    IsActive = true,
+                    CreatedAt = now,
+                    UpdatedAt = now
+                };
+
+                _dbContext.ProductBatches.Add(newBatch);
+                newBatchLookup[key] = newBatch;
+            }
+        }
+
+        await _dbContext.SaveChangesAsync(cancellationToken);
+
+        var importItemsById = import.Items
+            .ToDictionary(item => item.ImportItemId);
+
+        var nextRowNumber = import.Items.Count == 0
+            ? 1
+            : import.Items.Max(item => item.RowNumber) + 1;
+
+        foreach (var item in model.Items)
+        {
+            if (item.Removed)
+            {
+                if (item.ImportItemId > 0 &&
+                    importItemsById.TryGetValue(item.ImportItemId, out var removedItem))
+                {
+                    removedItem.ValidationStatus = "removed";
+                    removedItem.ValidationMessage = "Removed during review.";
+                    removedItem.UpdatedAt = DateTime.UtcNow;
+                }
+
+                continue;
+            }
+
+            var product = rowProducts[item];
+            var batch = newBatchLookup[BatchKey(product.ProductId, item.BatchNumber, item.ExpiryDate!.Value)];
+
+            InvoiceImportItem entity;
+            if (item.ImportItemId > 0 && importItemsById.TryGetValue(item.ImportItemId, out var existingItem))
+            {
+                entity = existingItem;
+            }
+            else
+            {
+                entity = new InvoiceImportItem
+                {
+                    ImportId = import.ImportId,
+                    RowNumber = nextRowNumber++
+                };
+                _dbContext.InvoiceImportItems.Add(entity);
+            }
+
+            entity.RawLine = string.IsNullOrWhiteSpace(entity.RawLine)
+                ? null
+                : entity.RawLine;
+            entity.ProductName = item.ProductName.Trim();
+            entity.BatchNumber = item.BatchNumber.Trim();
+            entity.ExpiryDate = item.ExpiryDate;
+            entity.Quantity = item.Quantity;
+            entity.PurchaseUnitPrice = item.PurchaseUnitPrice is > 0m
+                ? decimal.Round(Math.Min(item.PurchaseUnitPrice.Value, 999_999_999m), 2, MidpointRounding.AwayFromZero)
+                : null;
+            entity.Mrp = item.Mrp is > 0m
+                ? decimal.Round(Math.Min(item.Mrp.Value, 999_999_999m), 2, MidpointRounding.AwayFromZero)
+                : null;
+            entity.Confidence = Math.Clamp(item.Confidence, 0m, 100m);
+            entity.ValidationStatus = "saved";
+            entity.ValidationMessage = "Saved to stock.";
+            entity.MatchedProductId = product.ProductId;
+            entity.SavedBatchId = batch.BatchId;
+            entity.UpdatedAt = DateTime.UtcNow;
+
+            if (entity.CreatedAt == default)
+                entity.CreatedAt = DateTime.UtcNow;
+        }
+
+        import.Status = "saved";
+        import.RawOcrText = null;
+        import.ErrorMessage = null;
+        import.UpdatedAt = DateTime.UtcNow;
+
+        await _dbContext.SaveChangesAsync(cancellationToken);
+        await transaction.CommitAsync(cancellationToken);
+
+        return RedirectToAction(nameof(Review), new { id = import.ImportId });
     }
 
     private async Task<InvoiceReviewViewModel> BuildReviewModelAsync(

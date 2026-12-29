@@ -12,7 +12,7 @@ public sealed class ReportsViewModel
     public decimal CashPercentage { get; set; }
     public decimal UpiPercentage { get; set; }
     public IReadOnlyList<TopSellerViewModel> TopSellers { get; set; } = [];
-    public IReadOnlyList<SalesReportRowViewModel> SalesRows { get; set; } = [];
+    public required IAsyncEnumerable<SalesReportRowViewModel> SalesRows { get; set; }
 }
 
 public sealed class TopSellerViewModel

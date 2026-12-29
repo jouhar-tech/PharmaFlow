@@ -5,6 +5,8 @@ public sealed class SalesBill
     public long BillId { get; set; }
     public long ProfileId { get; set; }
     public long? CustomerId { get; set; }
+    public Guid? CheckoutId { get; set; }
+    public string? CheckoutHash { get; set; }
     public string BillNumber { get; set; } = string.Empty;
     public string? CustomerName { get; set; }
     public string? CustomerPhone { get; set; }

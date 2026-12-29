@@ -9,6 +9,7 @@ public sealed class ProductBatch
     public DateOnly ExpiryDate { get; set; }
     public decimal QuantityOnHand { get; set; }
     public decimal PurchaseUnitPrice { get; set; }
+    public decimal? Mrp { get; set; }
     public decimal SellingUnitPrice { get; set; }
     public long? SupplierId { get; set; }
     public string? Location { get; set; }

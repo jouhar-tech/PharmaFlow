@@ -16,6 +16,7 @@ public static class ReorderListStockSynchronizer
         long profileId,
         CancellationToken cancellationToken)
     {
+        var today = DateOnly.FromDateTime(DateTime.UtcNow.AddMinutes(330));
         var outOfStockProducts = await dbContext.Products
             .AsNoTracking()
             .Where(product =>
@@ -24,6 +25,7 @@ public static class ReorderListStockSynchronizer
                 !product.Batches.Any(batch =>
                     batch.IsActive &&
                     !batch.IsQuarantined &&
+                    batch.ExpiryDate >= today &&
                     batch.QuantityOnHand > 0m))
             .Select(product => new
             {
@@ -42,39 +44,12 @@ public static class ReorderListStockSynchronizer
         var existingEntries = await dbContext.ReorderListItems
             .AsNoTracking()
             .Where(item => item.ProfileId == profileId)
-            .Select(item => new
-            {
-                item.ProductId,
-                item.CatalogId,
-                item.ProductName,
-                item.Barcode
-            })
             .ToListAsync(cancellationToken);
 
-        static bool MatchesCatalogEntry(
-            string productName,
-            long? catalogId,
-            string? barcode,
-            long? savedCatalogId,
-            string? savedProductName,
-            string? savedBarcode) =>
-            (catalogId.HasValue && savedCatalogId == catalogId) ||
-            (!string.IsNullOrWhiteSpace(barcode) &&
-                !string.IsNullOrWhiteSpace(savedBarcode) &&
-                string.Equals(barcode.Trim(), savedBarcode.Trim(), StringComparison.OrdinalIgnoreCase)) ||
-            (!string.IsNullOrWhiteSpace(savedProductName) &&
-                string.Equals(productName.Trim(), savedProductName.Trim(), StringComparison.OrdinalIgnoreCase));
-
+        var index = new ReorderIndex(existingEntries);
         var newItems = outOfStockProducts
-            .Where(product => !existingEntries.Any(saved =>
-                saved.ProductId == product.ProductId ||
-                (!saved.ProductId.HasValue && MatchesCatalogEntry(
-                    product.ProductName,
-                    product.CatalogId,
-                    product.Barcode,
-                    saved.CatalogId,
-                    saved.ProductName,
-                    saved.Barcode))))
+            .Where(product => index.Find(product.ProductId, product.CatalogId,
+                product.Barcode, product.ProductName) == null)
             .Select(product => new ReorderListItem
             {
                 ProfileId = profileId,

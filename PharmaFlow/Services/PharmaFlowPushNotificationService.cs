@@ -211,7 +211,7 @@ public sealed class PharmaFlowPushNotificationService : IPharmaFlowPushNotificat
                         ? b.QuantityOnHand * b.PurchaseUnitPrice
                         : 0m),
                 LowStockCount = g.Sum(b =>
-                    b.QuantityOnHand < 3m ? 1 : 0)
+                    b.ExpiryDate >= localDate && b.QuantityOnHand < 3m ? 1 : 0)
             })
             .SingleOrDefaultAsync(cancellationToken);
 
@@ -223,7 +223,7 @@ public sealed class PharmaFlowPushNotificationService : IPharmaFlowPushNotificat
                 !product.Batches.Any(batch =>
                     batch.IsActive &&
                     !batch.IsQuarantined &&
-                    batch.QuantityOnHand > 0m),
+                    batch.ExpiryDate >= localDate && batch.QuantityOnHand > 0m),
                 cancellationToken);
 
         return stats is null
@@ -258,12 +258,12 @@ public sealed class PharmaFlowPushNotificationService : IPharmaFlowPushNotificat
                 product.Batches.Any(batch =>
                     batch.IsActive &&
                     !batch.IsQuarantined &&
-                    batch.QuantityOnHand > 0m))
+                    batch.ExpiryDate >= today && batch.QuantityOnHand > 0m))
             .Where(product =>
                 !product.Batches.Any(batch =>
                     batch.IsActive &&
                     !batch.IsQuarantined &&
-                    batch.QuantityOnHand > 0m &&
+                    batch.ExpiryDate >= today && batch.QuantityOnHand > 0m &&
                     batch.UpdatedAt > slowMovingCutoffUtc) &&
                 !_db.SalesBillItems.Any(item =>
                     item.ProductId == product.ProductId &&
@@ -280,7 +280,7 @@ public sealed class PharmaFlowPushNotificationService : IPharmaFlowPushNotificat
                 batch.Product.IsActive &&
                 batch.IsActive &&
                 !batch.IsQuarantined &&
-                batch.QuantityOnHand > 0m);
+                batch.ExpiryDate >= today && batch.QuantityOnHand > 0m);
 
         // Cost basis follows the dashboard's expiry-risk calculation. Fall back
         // to selling price only when a batch has no positive purchase price.

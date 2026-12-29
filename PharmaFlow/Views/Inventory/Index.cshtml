@@ -134,7 +134,7 @@
 
                             <div class="inventory-product-details">
                                 <div>
-                                    <span class="inventory-detail-label">QTY</span>
+                                    <span class="inventory-detail-label">@(item.DaysLeft < 0 ? "EXPIRED · NOT FOR SALE" : "QTY")</span>
                                     <strong>@item.Quantity.ToString("0.##")</strong>
                                 </div>
                                 <div>
