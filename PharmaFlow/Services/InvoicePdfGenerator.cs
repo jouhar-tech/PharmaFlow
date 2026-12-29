@@ -109,7 +109,8 @@ public static class InvoicePdfGenerator
             Text(43, rowY, Limit(item.ProductName, 32), 8, true);
             Text(239, rowY, Limit(item.BatchNumber, 14), 7);
             Text(323, rowY, item.Quantity.ToString("0.##", CultureInfo.InvariantCulture), 8);
-            Text(363, rowY, item.UnitPrice.ToString("0.00", IndiaCulture), 7);
+            var billedRate = item.Quantity > 0 ? decimal.Round(item.LineTotal / item.Quantity, 2, MidpointRounding.AwayFromZero) : item.UnitPrice;
+            Text(363, rowY, billedRate.ToString("0.00", IndiaCulture), 7);
             Text(435, rowY, item.GstRate.ToString("0.##", CultureInfo.InvariantCulture) + "%", 7);
             Text(483, rowY, item.LineTotal.ToString("0.00", IndiaCulture), 7);
             Line(40, rowY - 9, 555, rowY - 9);
@@ -124,13 +125,13 @@ public static class InvoicePdfGenerator
         }
 
         var totalsY = rowY - 4;
-        if (bill.Subtotal < bill.TotalAmount)
-            Text(36, totalsY, "Increase included: INR " + (bill.TotalAmount - bill.Subtotal).ToString("N2", IndiaCulture), 8);
         if (bill.Subtotal > bill.TotalAmount)
+        {
             Text(36, totalsY, "Discount included: INR " + (bill.Subtotal - bill.TotalAmount).ToString("N2", IndiaCulture), 8);
-        Text(365, totalsY, "Subtotal", 8);
-        Text(475, totalsY, "INR " + bill.Subtotal.ToString("N2", IndiaCulture), 8);
-        totalsY -= 18;
+            Text(365, totalsY, "Subtotal", 8);
+            Text(475, totalsY, "INR " + bill.Subtotal.ToString("N2", IndiaCulture), 8);
+            totalsY -= 18;
+        }
 
         Text(365, totalsY, "Taxable amount", 8);
         Text(475, totalsY, "INR " + bill.TaxableAmount.ToString("N2", IndiaCulture), 8);

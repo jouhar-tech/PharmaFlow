@@ -183,6 +183,7 @@ public sealed class BillsController : Controller
             PaymentMethod = string.IsNullOrWhiteSpace(bill.PaymentMethod)
                 ? null
                 : bill.PaymentMethod,
+            Subtotal = bill.Subtotal,
             TotalAmount = bill.TotalAmount,
             Items = items
         };

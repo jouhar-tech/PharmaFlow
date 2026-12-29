@@ -11,6 +11,7 @@ public sealed class BillDetailsViewModel
     public string? CustomerName { get; init; }
     public string? PhoneNumber { get; init; }
     public string? PaymentMethod { get; init; }
+    public decimal Subtotal { get; init; }
     public decimal TotalAmount { get; init; }
     public IReadOnlyList<BillDetailsLineViewModel> Items { get; init; } = [];
 }
