@@ -92,7 +92,7 @@
                     ? (count === 0
                         ? "Add the remaining pages to this invoice. The existing product rows will be kept."
                         : count + (count === 1 ? " page is" : " pages are") + " ready to add to this invoice.")
-                    : "Capture every page of this supplier invoice, then tap Finish & Review.";
+                    : "Capture every page of this supplier invoice, then tap Finish.";
             }
 
             // One camera session is treated as one supplier invoice with multiple pages.
@@ -100,10 +100,8 @@
                 cameraDone.hidden = count === 0;
                 cameraDone.setAttribute(
                     "aria-label",
-                    "Finish and review one invoice with " + count + (count === 1 ? " page" : " pages")
+                    "Finish capturing invoice with " + count + (count === 1 ? " page" : " pages")
                 );
-                const finishLabel = cameraDone.querySelector(".pharma-camera-done-copy strong");
-                if (finishLabel) finishLabel.textContent = "Finish & Review";
             }
 
             if (cameraDoneCount) {

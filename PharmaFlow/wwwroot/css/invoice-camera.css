@@ -1079,7 +1079,7 @@ body.pharma-camera-open {
 }
 
 
-/* Keep the shutter exactly centred and make Upload a compact right-side action. */
+/* Keep the shutter exactly centred and make Finish a compact right-side action. */
 .pharma-camera-controls {
     grid-template-columns: minmax(0, 1fr) 92px minmax(0, 1fr);
     gap: .35rem;
@@ -1098,7 +1098,8 @@ body.pharma-camera-open {
     width: 112px;
     min-width: 112px;
     min-height: 56px;
-    gap: .42rem;
+    gap: .3rem;
+    white-space: nowrap;
     padding: .45rem .6rem;
     text-align: center;
 }
@@ -1137,8 +1138,12 @@ body.pharma-camera-open {
     }
 
     .pharma-camera-done {
-        width: 100px;
-        min-width: 100px;
+        width: 88px;
+        min-width: 88px;
+    }
+
+    .pharma-camera-done-icon {
+        display: none;
     }
 }
 
