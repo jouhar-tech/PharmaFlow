@@ -3,6 +3,9 @@
 @{
     ViewData["Title"] ??= "Invoice Generated";
     var paymentMethod = Model.PaymentMethod;
+    var discount = Model.Subtotal > Model.TotalAmount
+        ? (Model.Subtotal - Model.TotalAmount).ToString("N2", System.Globalization.CultureInfo.GetCultureInfo("en-IN"))
+        : null;
     var hasCustomerName = !string.IsNullOrWhiteSpace(Model.CustomerName);
     var hasPhoneNumber = !string.IsNullOrWhiteSpace(Model.PhoneNumber);
     var hasPaymentMethod = !string.IsNullOrWhiteSpace(Model.PaymentMethod);
@@ -314,17 +317,10 @@
             </table>
 
             <section class="billing-receipt-totals">
-                <div>
-                    <span>Subtotal</span>
-                    <strong>₹@Model.Subtotal.ToString("N2", System.Globalization.CultureInfo.GetCultureInfo("en-IN"))</strong>
-                </div>
-                @if (Model.Subtotal < Model.TotalAmount)
+                @if (discount != null)
                 {
-                    <div><span>Increase</span><strong>+₹@((Model.TotalAmount - Model.Subtotal).ToString("N2", System.Globalization.CultureInfo.GetCultureInfo("en-IN")))</strong></div>
-                }
-                @if (Model.Subtotal > Model.TotalAmount)
-                {
-                    <div><span>Discount</span><strong>−₹@((Model.Subtotal - Model.TotalAmount).ToString("N2", System.Globalization.CultureInfo.GetCultureInfo("en-IN")))</strong></div>
+                    <div><span>Subtotal</span><strong>₹@Model.Subtotal.ToString("N2", System.Globalization.CultureInfo.GetCultureInfo("en-IN"))</strong></div>
+                    <div><span>Discount included</span><strong>₹@discount</strong></div>
                 }
                 @if (Model.GstAmount > 0)
                 {
@@ -519,6 +515,8 @@
             messageParts.push("💊 *Bill Summary:*");
             messageParts.push(lines.join("\n"));
             messageParts.push("");
+            const discount = @Html.Raw(System.Text.Json.JsonSerializer.Serialize(discount));
+            if (discount) messageParts.push("Discount included: ₹" + discount);
             messageParts.push("💰 *Total Amount Paid:* *₹" + total + "*");
 
             if (businessPhone) {

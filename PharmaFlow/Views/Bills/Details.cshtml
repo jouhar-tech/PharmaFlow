@@ -3,6 +3,9 @@
 @{
     ViewData["Title"] = "Bill Details";
     var currency = System.Globalization.CultureInfo.GetCultureInfo("en-IN");
+    var discount = Model.Subtotal > Model.TotalAmount
+        ? (Model.Subtotal - Model.TotalAmount).ToString("N2", System.Globalization.CultureInfo.GetCultureInfo("en-IN"))
+        : null;
     var hasCustomerName = !string.IsNullOrWhiteSpace(Model.CustomerName);
     var hasPhoneNumber = !string.IsNullOrWhiteSpace(Model.PhoneNumber);
     var hasPaymentMethod = !string.IsNullOrWhiteSpace(Model.PaymentMethod);
@@ -181,6 +184,11 @@
             </table>
 
             <section class="billing-receipt-totals">
+                @if (discount != null)
+                {
+                    <div><span>Subtotal</span><strong>₹@Model.Subtotal.ToString("N2", System.Globalization.CultureInfo.GetCultureInfo("en-IN"))</strong></div>
+                    <div><span>Discount included</span><strong>₹@discount</strong></div>
+                }
                 <div class="billing-receipt-grand-total">
                     <span>Total Amount</span>
                     <strong>₹@Model.TotalAmount.ToString("N2", currency)</strong>
@@ -304,6 +312,8 @@
         messageParts.push("💊 *Bill Summary:*");
         messageParts.push(lines.join("\n"));
         messageParts.push("");
+        const discount = @Html.Raw(System.Text.Json.JsonSerializer.Serialize(discount));
+        if (discount) messageParts.push("Discount included: ₹" + discount);
         messageParts.push("💰 *Total Amount Paid:* *₹" + total + "*");
 
         if (businessPhone) {
