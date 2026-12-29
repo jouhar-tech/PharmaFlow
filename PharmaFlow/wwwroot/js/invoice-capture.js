@@ -208,6 +208,27 @@
             }
         };
 
+        // The preview is centred. Undo letterboxing (contain) or clipping (cover)
+        // before translating the visible guide to source pixels.
+        const cameraCrop = (video, frame, width, height, fit) => {
+            if (!frame || !video.width || !video.height || !frame.width || !frame.height) return null;
+            const ratioX = video.width / width;
+            const ratioY = video.height / height;
+            const scale = fit === "contain" ? Math.min(ratioX, ratioY)
+                : fit === "cover" ? Math.max(ratioX, ratioY) : 0;
+            if (!Number.isFinite(scale) || scale <= 0) return null;
+
+            const left = video.left + (video.width - width * scale) / 2;
+            const top = video.top + (video.height - height * scale) / 2;
+            // Round inward so even a fractional edge cannot include outside pixels.
+            const x = Math.max(0, Math.ceil((frame.left - left) / scale));
+            const y = Math.max(0, Math.ceil((frame.top - top) / scale));
+            const right = Math.min(width, Math.floor((frame.right - left) / scale));
+            const bottom = Math.min(height, Math.floor((frame.bottom - top) / scale));
+            if (!(right > x && bottom > y)) return null;
+            return { x, y, width: right - x, height: bottom - y };
+        };
+
         const captureCameraPhoto = async () => {
             if (!cameraVideo?.videoWidth || !cameraVideo?.videoHeight) return;
             if (appendToImportPageCount + cameraFiles.length >= MAX_CAMERA_FILES) {
@@ -215,8 +236,20 @@
                 return;
             }
 
-            cameraCanvas.width = cameraVideo.videoWidth;
-            cameraCanvas.height = cameraVideo.videoHeight;
+            const crop = cameraCrop(
+                cameraVideo.getBoundingClientRect(),
+                cameraFrame?.getBoundingClientRect(),
+                cameraVideo.videoWidth,
+                cameraVideo.videoHeight,
+                getComputedStyle(cameraVideo).objectFit
+            );
+            if (!crop) {
+                alert("The invoice frame is unavailable. Reopen the camera and try again.");
+                return;
+            }
+
+            cameraCanvas.width = crop.width;
+            cameraCanvas.height = crop.height;
 
             const context = cameraCanvas.getContext("2d", { alpha: false });
             if (!context) {
@@ -226,10 +259,10 @@
 
             context.drawImage(
                 cameraVideo,
-                0,
-                0,
-                cameraVideo.videoWidth,
-                cameraVideo.videoHeight,
+                crop.x,
+                crop.y,
+                crop.width,
+                crop.height,
                 0,
                 0,
                 cameraCanvas.width,
