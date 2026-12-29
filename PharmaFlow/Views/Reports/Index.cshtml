@@ -33,11 +33,11 @@
     <section class="reports-summary-card" aria-label="Sales summary">
         <div class="reports-metric">
             <span>Total Sales Amount</span>
-            <strong>₹@Model.TotalSalesAmount.ToString("N0", System.Globalization.CultureInfo.GetCultureInfo("en-IN"))</strong>
+            <strong>₹@Model.TotalSalesAmount.ToString("N2", System.Globalization.CultureInfo.GetCultureInfo("en-IN"))</strong>
         </div>
         <div class="reports-metric reports-profit">
             <span>Profit</span>
-            <strong>₹@Model.Profit.ToString("N0", System.Globalization.CultureInfo.GetCultureInfo("en-IN"))</strong>
+            <strong>₹@Model.Profit.ToString("N2", System.Globalization.CultureInfo.GetCultureInfo("en-IN"))</strong>
         </div>
         <div class="reports-metric">
             <span>No. of Bills</span>
@@ -45,7 +45,7 @@
         </div>
         <div class="reports-metric">
             <span>Total MRP</span>
-            <strong>₹@Model.TotalMrp.ToString("N0", System.Globalization.CultureInfo.GetCultureInfo("en-IN"))</strong>
+            <strong>₹@Model.TotalMrp.ToString("N2", System.Globalization.CultureInfo.GetCultureInfo("en-IN"))</strong>
         </div>
 
         <div class="reports-payment-section">
@@ -87,8 +87,8 @@
                         <span class="reports-seller-rank">@(index + 1)</span>
                         <div>
                             <h3>@seller.ProductName</h3>
-                            <p>@seller.QuantitySold.ToString("0.##") sold · ₹@seller.Revenue.ToString("N0", System.Globalization.CultureInfo.GetCultureInfo("en-IN")) revenue</p>
-                            <small>MRP ₹@seller.Mrp.ToString("N0") &nbsp; Cost ₹@seller.Cost.ToString("N0") &nbsp; <b>Profit ₹@seller.Profit.ToString("N0")</b></small>
+                            <p>@seller.QuantitySold.ToString("0.##") sold · ₹@seller.Revenue.ToString("N2", System.Globalization.CultureInfo.GetCultureInfo("en-IN")) revenue</p>
+                            <small>MRP ₹@seller.Mrp.ToString("N2") &nbsp; Cost ₹@seller.Cost.ToString("N2") &nbsp; <b>Profit ₹@seller.Profit.ToString("N2")</b></small>
                         </div>
                     </article>
                 }

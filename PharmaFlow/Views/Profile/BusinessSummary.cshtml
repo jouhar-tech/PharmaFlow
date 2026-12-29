@@ -20,7 +20,7 @@
         <section class="business-summary-section">
             <div class="business-summary-card business-summary-today">
                 <span data-i18n="todaysSales">Today's Sales</span>
-                <strong>₹@Model.TodaySales.ToString("N0", currency)</strong>
+                <strong>₹@Model.TodaySales.ToString("N2", currency)</strong>
             </div>
         </section>
 
@@ -29,19 +29,19 @@
             <div class="business-summary-grid">
                 <article class="business-summary-card">
                     <span data-i18n="sales">Sales</span>
-                    <strong>₹@Model.MonthSales.ToString("N0", currency)</strong>
+                    <strong>₹@Model.MonthSales.ToString("N2", currency)</strong>
                 </article>
                 <article class="business-summary-card">
                     <span data-i18n="profit">Profit</span>
-                    <strong>₹@Model.MonthProfit.ToString("N0", currency)</strong>
+                    <strong>₹@Model.MonthProfit.ToString("N2", currency)</strong>
                 </article>
                 <article class="business-summary-card">
                     <span data-i18n="stock">Stock</span>
-                    <strong>₹@Model.StockValue.ToString("N0", currency)</strong>
+                    <strong>₹@Model.StockValue.ToString("N2", currency)</strong>
                 </article>
                 <article class="business-summary-card">
                     <span data-i18n="customerUdhaar">Customer Udhaar</span>
-                    <strong>₹@Model.CustomerOutstanding.ToString("N0", currency)</strong>
+                    <strong>₹@Model.CustomerOutstanding.ToString("N2", currency)</strong>
                     <small>@Model.CustomersWithOutstanding <span data-i18n="customers">customers</span></small>
                 </article>
             </div>

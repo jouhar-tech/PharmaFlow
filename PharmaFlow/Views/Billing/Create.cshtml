@@ -81,7 +81,15 @@
 
                 <div class="billing-total-strip" id="billingTotalStrip" hidden>
                     <span>Total Amount</span>
-                    <strong id="billingLiveTotal">₹0.00</strong>
+                    <button type="button" id="editBillTotal" aria-expanded="false" aria-controls="billPriceEditor">Edit</button>
+                    <strong id="billingLiveTotal" aria-live="polite">₹0.00</strong>
+                </div>
+                <div id="billPriceEditor" hidden>
+                    <label for="finalAmount">Final amount (₹)</label>
+                    <input id="finalAmount" name="FinalAmount" type="text" inputmode="decimal" autocomplete="off"
+                           maxlength="15" aria-describedby="discountSummary" />
+                    <button type="button" id="resetBillTotal">Reset</button>
+                    <small id="discountSummary" aria-live="polite"></small>
                 </div>
             </div>
         </section>
@@ -361,6 +369,45 @@
             }, 3600);
         };
 
+        const editor = document.getElementById("billPriceEditor");
+        const edit = document.getElementById("editBillTotal");
+        const finalAmount = document.getElementById("finalAmount");
+        const summary = document.getElementById("discountSummary");
+        let basket = "";
+        let original = 0;
+
+        const updateDiscount = () => {
+            const value = finalAmount.value;
+            const paise = Math.round(Number(value) * 100);
+            const valid = editor.hidden || (/^\d+(?:\.\d{1,2})?$/.test(value) && paise <= original);
+            finalAmount.setCustomValidity(valid ? "" : "Enter an amount between ₹0 and " + formatMoney(original / 100));
+            liveTotal.textContent = formatMoney((editor.hidden || !valid ? original : paise) / 100);
+            summary.textContent = valid
+                ? "Original " + formatMoney(original / 100) + " · Discount " + formatMoney((original - paise) / 100)
+                : finalAmount.validationMessage;
+            return valid;
+        };
+        const resetDiscount = () => {
+            editor.hidden = true;
+            edit.setAttribute("aria-expanded", "false");
+            finalAmount.value = "";
+            finalAmount.disabled = true;
+            updateDiscount();
+        };
+        edit.addEventListener("click", () => {
+            if (editor.hidden) {
+                editor.hidden = false;
+                edit.setAttribute("aria-expanded", "true");
+                finalAmount.disabled = false;
+                finalAmount.value = (original / 100).toFixed(2);
+            }
+            updateDiscount();
+            finalAmount.focus();
+            finalAmount.select();
+        });
+        finalAmount.addEventListener("input", updateDiscount);
+        document.getElementById("resetBillTotal").addEventListener("click", resetDiscount);
+
         const syncForm = () => {
             const payload = Array.from(state.items.values()).map(item => ({
                 batchId: item.batchId,
@@ -369,10 +416,13 @@
 
             itemsJson.value = JSON.stringify(payload);
 
-            const total = Array.from(state.items.values())
-                .reduce((sum, item) => sum + (item.unitPrice * item.quantity), 0);
-
-            liveTotal.textContent = formatMoney(total);
+            const total = Array.from(state.items.values()).reduce((sum, item) =>
+                sum + Math.round(Math.round(item.unitPrice * 100) * Math.round(item.quantity * 100) / 100), 0);
+            if (basket !== itemsJson.value || original !== total) {
+                basket = itemsJson.value;
+                original = total;
+                resetDiscount();
+            }
 
             const hasItems = state.items.size > 0;
             emptyItems.hidden = hasItems;
@@ -1031,6 +1081,11 @@
             }
 
             syncForm();
+            if (!updateDiscount()) {
+                event.preventDefault();
+                finalAmount.reportValidity();
+                return;
+            }
             generateButton.disabled = true;
             generateButton.setAttribute("aria-busy", "true");
             generateButton.querySelector("span").textContent = "Generating...";

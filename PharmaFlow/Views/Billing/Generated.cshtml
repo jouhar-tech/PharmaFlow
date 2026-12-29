@@ -318,6 +318,10 @@
                     <span>Subtotal</span>
                     <strong>₹@Model.Subtotal.ToString("N2", System.Globalization.CultureInfo.GetCultureInfo("en-IN"))</strong>
                 </div>
+                @if (Model.Subtotal > Model.TotalAmount)
+                {
+                    <div><span>Discount</span><strong>−₹@((Model.Subtotal - Model.TotalAmount).ToString("N2", System.Globalization.CultureInfo.GetCultureInfo("en-IN")))</strong></div>
+                }
                 @if (Model.GstAmount > 0)
                 {
                     <div>
@@ -474,14 +478,14 @@
             const invoiceDateTime = @Html.Raw(System.Text.Json.JsonSerializer.Serialize(invoiceDateTimeText));
             const customerName = @Html.Raw(System.Text.Json.JsonSerializer.Serialize(Model.CustomerName));
             const paymentMethod = @Html.Raw(System.Text.Json.JsonSerializer.Serialize(Model.PaymentMethod));
-            const total = @Html.Raw(System.Text.Json.JsonSerializer.Serialize(Model.TotalAmount.ToString("N0", System.Globalization.CultureInfo.GetCultureInfo("en-IN"))));
+            const total = @Html.Raw(System.Text.Json.JsonSerializer.Serialize(Model.TotalAmount.ToString("N2", System.Globalization.CultureInfo.GetCultureInfo("en-IN"))));
 
             const lines = @Html.Raw(System.Text.Json.JsonSerializer.Serialize(
                 Model.Items.Select(item =>
                 {
                     var quantity = item.Quantity.ToString("0.##", System.Globalization.CultureInfo.InvariantCulture);
                     var unitText = item.Quantity == 1 ? "strip" : "strips";
-                    var amount = item.LineTotal.ToString("N0", System.Globalization.CultureInfo.GetCultureInfo("en-IN"));
+                    var amount = item.LineTotal.ToString("N2", System.Globalization.CultureInfo.GetCultureInfo("en-IN"));
                     return $"• {item.ProductName} ({quantity} {unitText}) - ₹{amount}";
                 }).ToArray()));
 

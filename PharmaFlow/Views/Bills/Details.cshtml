@@ -86,14 +86,14 @@
                     <div class="bill-details-item-row">
                         <div class="bill-details-item-name">@item.ProductName</div>
                         <div class="bill-details-item-qty">@quantityText</div>
-                        <div class="bill-details-item-amount">₹@item.LineTotal.ToString("N0", currency)</div>
+                        <div class="bill-details-item-amount">₹@item.LineTotal.ToString("N2", currency)</div>
                     </div>
                 }
             </div>
 
             <div class="bill-details-total-row">
                 <span>Total Amount</span>
-                <strong>₹@Model.TotalAmount.ToString("N0", currency)</strong>
+                <strong>₹@Model.TotalAmount.ToString("N2", currency)</strong>
             </div>
         </section>
 
@@ -174,7 +174,7 @@
                         <tr>
                             <td>@item.ProductName</td>
                             <td>@item.Quantity.ToString("0.##")</td>
-                            <td>₹@item.LineTotal.ToString("N0", currency)</td>
+                            <td>₹@item.LineTotal.ToString("N2", currency)</td>
                         </tr>
                     }
                 </tbody>
@@ -183,7 +183,7 @@
             <section class="billing-receipt-totals">
                 <div class="billing-receipt-grand-total">
                     <span>Total Amount</span>
-                    <strong>₹@Model.TotalAmount.ToString("N0", currency)</strong>
+                    <strong>₹@Model.TotalAmount.ToString("N2", currency)</strong>
                 </div>
                 @if (hasPaymentMethod)
                 {
@@ -267,14 +267,14 @@
         const invoiceDateTime = @Html.Raw(System.Text.Json.JsonSerializer.Serialize(invoiceDateTimeText));
         const customerName = @Html.Raw(System.Text.Json.JsonSerializer.Serialize(Model.CustomerName));
         const paymentMethod = @Html.Raw(System.Text.Json.JsonSerializer.Serialize(Model.PaymentMethod));
-        const total = @Html.Raw(System.Text.Json.JsonSerializer.Serialize(Model.TotalAmount.ToString("N0", currency)));
+        const total = @Html.Raw(System.Text.Json.JsonSerializer.Serialize(Model.TotalAmount.ToString("N2", currency)));
 
         const lines = @Html.Raw(System.Text.Json.JsonSerializer.Serialize(
             Model.Items.Select(item =>
             {
                 var quantity = item.Quantity.ToString("0.##", System.Globalization.CultureInfo.InvariantCulture);
                 var unitText = item.Quantity == 1 ? "strip" : "strips";
-                var amount = item.LineTotal.ToString("N0", System.Globalization.CultureInfo.GetCultureInfo("en-IN"));
+                var amount = item.LineTotal.ToString("N2", System.Globalization.CultureInfo.GetCultureInfo("en-IN"));
                 return $"• {item.ProductName} ({quantity} {unitText}) - ₹{amount}";
             }).ToArray()));
 
