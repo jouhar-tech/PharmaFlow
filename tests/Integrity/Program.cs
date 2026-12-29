@@ -8,6 +8,7 @@ using Microsoft.Extensions.Logging.Abstractions;
 using Microsoft.Extensions.Logging;
 using Npgsql;
 using PharmaFlow.Controllers;
+using PharmaFlow.Services;
 using PharmaFlow.Data;
 using PharmaFlow.Models;
 using PharmaFlow.Models.ViewModels;
@@ -60,11 +61,11 @@ try
     db.InvoiceImports.Add(new InvoiceImport { ImportId = 5, ProfileId = 1, Status = "draft" });
     await db.SaveChangesAsync();
     db.ChangeTracker.Clear();
-    async Task<IActionResult> Sell(Guid key, int batch, int qty)
+    async Task<IActionResult> Sell(Guid key, int batch, int qty, string? amount = null)
     {
         await using var ctx = Open();
         var controller = Init(new BillingController(ctx, null!, logs.CreateLogger<BillingController>()));
-        return await controller.Generate(new CreateBillViewModel { CheckoutId = key,
+        return await controller.Generate(new CreateBillViewModel { CheckoutId = key, FinalAmount = amount,
             PaymentMethod = "Udhaar", CustomerName = "Test",
             ItemsJson = System.Text.Json.JsonSerializer.Serialize(new[] { new { BatchId = batch, Quantity = qty } }) }, default);
     }
@@ -91,6 +92,25 @@ try
     var low = (LowStockViewModel)((ViewResult)await Init(new LowStockController(db)).Index(default)).Model!;
     Check(low.Items.Single(i => i.ProductId == 21) is { IsOutOfStock: true, IsInReorderList: true },
         "expired-only product automatically queued");
+    Check(BillDiscount.Allocate([1m, 1m, 1m], 1m).SequenceEqual([.33m, .34m, .33m]),
+        "proportional discount preserves paise");
+    Check(BillDiscount.Allocate([5m, 2m], 0).Sum() == 0, "full discount");
+    Check(!BillDiscount.TryRead("-1", out _) && !BillDiscount.TryRead("1.234", out _) &&
+        !BillDiscount.TryRead("abc", out _), "invalid prices rejected");
+    await Sell(Guid.NewGuid(), 10, 1, "10.01");
+    Check(await db.SalesBills.CountAsync() == 1, "price increase blocked");
+    await db.Products.Where(p => p.ProductId == 20).ExecuteUpdateAsync(u => u.SetProperty(p => p.GstRate, 12m));
+    var discounted = Guid.NewGuid();
+    Check(await Sell(discounted, 10, 1, "8.75") is ViewResult &&
+        await Sell(discounted, 10, 1, "8.75") is RedirectToActionResult &&
+        await Sell(discounted, 10, 1, "8.50") is ConflictObjectResult, "discount replay and conflict");
+    var sale = await db.SalesBills.Include(b => b.Items).SingleAsync(b => b.CheckoutId == discounted);
+    Check(sale.Subtotal == 10 && sale.TotalAmount == 8.75m && sale.Items.Single().LineTotal == 8.75m &&
+        sale.GstAmount == .94m && sale.TaxableAmount == 7.81m &&
+        await db.CustomerLedgerEntries.SumAsync(x => x.BalanceChange) == 18.75m, "discounted tax and Udhaar");
+    var daily = (ReportsViewModel)((ViewResult)await Init(new ReportsController(db)).Index("Today")).Model!;
+    Check(daily.TotalSalesAmount == 18.75m && daily.Profit == 4.75m && daily.TotalMrp == 24m,
+        "daily sales and profit use net prices while MRP stays unchanged");
     async Task<IActionResult> Save()
     {
         await using var ctx = Open();

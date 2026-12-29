@@ -584,8 +584,13 @@ public sealed class BillingController : Controller
         if (model.CheckoutId == Guid.Empty)
             return BadRequest("Reopen billing to start a new checkout.");
 
-        var hash = Convert.ToHexString(SHA256.HashData(JsonSerializer.SerializeToUtf8Bytes(
-            new { lines, paymentMethod, customerName, phoneNumber })));
+        if (!BillDiscount.TryRead(model.FinalAmount, out var payable))
+            return BadRequest("Enter a valid amount in rupees and paise.");
+        var payload = JsonSerializer.SerializeToUtf8Bytes(new { lines, paymentMethod, customerName, phoneNumber });
+        if (payable.HasValue)
+            payload = JsonSerializer.SerializeToUtf8Bytes(new { lines, paymentMethod, customerName, phoneNumber,
+                amountPaise = (long)(payable.Value * 100m) });
+        var hash = Convert.ToHexString(SHA256.HashData(payload));
         try
         {
             return await WriteRetry.RunAsync(_dbContext, GenerateOnceAsync, cancellationToken);
@@ -687,6 +692,13 @@ public sealed class BillingController : Controller
                 return await BillingErrorAsync(transaction,
                     $"Use batch {skipped.BatchNumber} expiring {skipped.ExpiryDate:dd MMM yyyy} first for {batchById.Values.First(b => b.ProductId == skipped.ProductId).Product.ProductName}.");
 
+            var prices = lines.Select(l => decimal.Round(
+                decimal.Round(batchById[l.BatchId].SellingUnitPrice, 2, MidpointRounding.AwayFromZero)
+                * l.Quantity, 2, MidpointRounding.AwayFromZero)).ToArray();
+            var subtotal = prices.Sum();
+            if (subtotal > 999_999_999_999.99m || payable > subtotal)
+                return await BillingErrorAsync(transaction, "Check the bill total. The final amount cannot exceed the original amount.");
+            var netLines = BillDiscount.Allocate(prices, payable ?? subtotal);
             var itemResults = new List<CreateBillItemViewModel>();
             decimal taxableTotal = 0m;
             decimal cgstTotal = 0m;
@@ -699,7 +711,7 @@ public sealed class BillingController : Controller
                 var batch = batchById[line.BatchId];
                 var gstRate = Math.Max(0m, batch.Product.GstRate.GetValueOrDefault());
                 var unitPrice = decimal.Round(batch.SellingUnitPrice, 2, MidpointRounding.AwayFromZero);
-                var lineTotal = decimal.Round(unitPrice * line.Quantity, 2, MidpointRounding.AwayFromZero);
+                var lineTotal = netLines[itemResults.Count];
 
                 // Retail selling price is treated as GST-inclusive.
                 var taxable = gstRate > 0
@@ -809,7 +821,7 @@ public sealed class BillingController : Controller
                 BillNumber = billNumber,
                 CustomerName = customerName,
                 CustomerPhone = phoneNumber,
-                Subtotal = grossTotal,
+                Subtotal = subtotal,
                 TaxableAmount = taxableTotal,
                 CgstAmount = cgstTotal,
                 SgstAmount = sgstTotal,
