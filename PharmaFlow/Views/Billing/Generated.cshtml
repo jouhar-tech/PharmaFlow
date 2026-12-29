@@ -318,6 +318,10 @@
                     <span>Subtotal</span>
                     <strong>₹@Model.Subtotal.ToString("N2", System.Globalization.CultureInfo.GetCultureInfo("en-IN"))</strong>
                 </div>
+                @if (Model.Subtotal < Model.TotalAmount)
+                {
+                    <div><span>Increase</span><strong>+₹@((Model.TotalAmount - Model.Subtotal).ToString("N2", System.Globalization.CultureInfo.GetCultureInfo("en-IN")))</strong></div>
+                }
                 @if (Model.Subtotal > Model.TotalAmount)
                 {
                     <div><span>Discount</span><strong>−₹@((Model.Subtotal - Model.TotalAmount).ToString("N2", System.Globalization.CultureInfo.GetCultureInfo("en-IN")))</strong></div>

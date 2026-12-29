@@ -14,6 +14,19 @@ public static class BillDiscount
         return true;
     }
 
+    // Increases share the remaining room below each batch MRP.
+    public static decimal[] Adjust(decimal[] prices, decimal[] limits, decimal payable)
+    {
+        if (prices.Length != limits.Length || prices.Any(p => p < 0 || p != decimal.Round(p, 2)))
+            throw new ArgumentException("Invalid line prices.");
+        var room = limits.Zip(prices, (limit, price) => limit - price).ToArray();
+        if (room.Any(r => r < 0)) throw new ArgumentException("Line exceeds MRP.");
+        var subtotal = prices.Sum();
+        if (payable <= subtotal) return Allocate(prices, payable);
+        var extra = Allocate(room, payable - subtotal);
+        return prices.Zip(extra, (price, increase) => price + increase).ToArray();
+    }
+
     // Round cumulative shares so the last line absorbs only the remaining paise.
     public static decimal[] Allocate(decimal[] prices, decimal payable)
     {

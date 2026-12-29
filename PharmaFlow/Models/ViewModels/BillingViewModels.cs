@@ -21,6 +21,8 @@ public sealed class BillingBatchViewModel
 
 public sealed class BillingLineInput
 {
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    public decimal? UnitPrice { get; set; }
     public long BatchId { get; set; }
     public decimal Quantity { get; set; }
 }

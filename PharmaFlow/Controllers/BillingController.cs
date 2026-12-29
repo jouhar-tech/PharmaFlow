@@ -561,11 +561,17 @@ public sealed class BillingController : Controller
             return RedirectToAction(nameof(Create));
         }
 
+        if (requestedLines.Any(l => l.UnitPrice is decimal price &&
+                (price < 0 || price > 999_999_999m || decimal.Round(price, 2) != price)) ||
+            requestedLines.GroupBy(l => l.BatchId).Any(g => g.Select(l => l.UnitPrice).Distinct().Count() > 1))
+            return BadRequest("Enter one valid unit price per batch.");
+
         var lines = requestedLines
             .GroupBy(line => line.BatchId)
             .Select(group => new BillingLineInput
             {
                 BatchId = group.Key,
+                UnitPrice = group.First().UnitPrice,
                 Quantity = decimal.Round(
                     group.Sum(line => line.Quantity),
                     2,
@@ -663,6 +669,8 @@ public sealed class BillingController : Controller
                         transaction,
                         $"{batch.Product.ProductName} has only {batch.QuantityOnHand:0.##} units available.");
 
+                if (line.UnitPrice > (batch.Mrp ?? batch.SellingUnitPrice))
+                    return await BillingErrorAsync(transaction, "Edited unit price exceeds the batch MRP.");
                 if (batch.Mrp < batch.SellingUnitPrice)
                     return await BillingErrorAsync(transaction, "Selling price exceeds batch MRP.");
                 if (batch.SellingUnitPrice <= 0)
@@ -672,7 +680,7 @@ public sealed class BillingController : Controller
 
                 const decimal MaxBillAmount = 999_999_999_999.99m;
                 var maximumLineTotal = decimal.Round(
-                    batch.SellingUnitPrice * line.Quantity,
+                    (line.UnitPrice ?? batch.SellingUnitPrice) * line.Quantity,
                     2,
                     MidpointRounding.AwayFromZero);
 
@@ -693,12 +701,15 @@ public sealed class BillingController : Controller
                     $"Use batch {skipped.BatchNumber} expiring {skipped.ExpiryDate:dd MMM yyyy} first for {batchById.Values.First(b => b.ProductId == skipped.ProductId).Product.ProductName}.");
 
             var prices = lines.Select(l => decimal.Round(
-                decimal.Round(batchById[l.BatchId].SellingUnitPrice, 2, MidpointRounding.AwayFromZero)
+                decimal.Round(l.UnitPrice ?? batchById[l.BatchId].SellingUnitPrice, 2, MidpointRounding.AwayFromZero)
                 * l.Quantity, 2, MidpointRounding.AwayFromZero)).ToArray();
             var subtotal = prices.Sum();
-            if (subtotal > 999_999_999_999.99m || payable > subtotal)
-                return await BillingErrorAsync(transaction, "Check the bill total. The final amount cannot exceed the original amount.");
-            var netLines = BillDiscount.Allocate(prices, payable ?? subtotal);
+            var limits = lines.Select(l => decimal.Round(
+                (batchById[l.BatchId].Mrp ?? batchById[l.BatchId].SellingUnitPrice) * l.Quantity,
+                2, MidpointRounding.AwayFromZero)).ToArray();
+            if (subtotal > 999_999_999_999.99m || payable > limits.Sum())
+                return await BillingErrorAsync(transaction, "Check the bill total. The final amount cannot exceed the combined MRP.");
+            var netLines = BillDiscount.Adjust(prices, limits, payable ?? subtotal);
             var itemResults = new List<CreateBillItemViewModel>();
             decimal taxableTotal = 0m;
             decimal cgstTotal = 0m;
@@ -710,7 +721,7 @@ public sealed class BillingController : Controller
             {
                 var batch = batchById[line.BatchId];
                 var gstRate = Math.Max(0m, batch.Product.GstRate.GetValueOrDefault());
-                var unitPrice = decimal.Round(batch.SellingUnitPrice, 2, MidpointRounding.AwayFromZero);
+                var unitPrice = decimal.Round(line.UnitPrice ?? batch.SellingUnitPrice, 2, MidpointRounding.AwayFromZero);
                 var lineTotal = netLines[itemResults.Count];
 
                 // Retail selling price is treated as GST-inclusive.
@@ -734,7 +745,7 @@ public sealed class BillingController : Controller
                     BatchNumber = batch.BatchNumber,
                     ExpiryDate = batch.ExpiryDate,
                     Quantity = line.Quantity,
-                    Mrp = batch.Mrp ?? unitPrice,
+                    Mrp = batch.Mrp ?? batch.SellingUnitPrice,
                     UnitPrice = unitPrice,
                     GstRate = gstRate,
                     GstAmount = gstAmount,

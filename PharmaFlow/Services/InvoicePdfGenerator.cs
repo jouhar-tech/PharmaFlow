@@ -124,6 +124,8 @@ public static class InvoicePdfGenerator
         }
 
         var totalsY = rowY - 4;
+        if (bill.Subtotal < bill.TotalAmount)
+            Text(36, totalsY, "Increase included: INR " + (bill.TotalAmount - bill.Subtotal).ToString("N2", IndiaCulture), 8);
         if (bill.Subtotal > bill.TotalAmount)
             Text(36, totalsY, "Discount included: INR " + (bill.Subtotal - bill.TotalAmount).ToString("N2", IndiaCulture), 8);
         Text(365, totalsY, "Subtotal", 8);

@@ -5,6 +5,18 @@
     var billingError = TempData["BillingError"] as string;
 }
 
+<dialog id="unitEditor" aria-labelledby="unitTitle">
+    <form method="dialog">
+        <strong id="unitTitle">Edit unit price</strong>
+        <p id="unitProduct"></p>
+        <label for="newRate">Price per unit (₹)</label>
+        <input id="newRate" type="text" inputmode="decimal" required maxlength="12" />
+        <p id="unitLimit"></p>
+        <div><button type="button" id="cancelRate">Cancel</button>
+            <button type="button" id="restoreRate">Reset</button>
+            <button type="submit">Apply</button></div>
+    </form>
+</dialog>
 <div class="billing-create-page">
     <header class="billing-create-mobile-header">
         <a asp-controller="Home" asp-action="Index" class="billing-create-back" aria-label="Back to dashboard">
@@ -375,15 +387,16 @@
         const summary = document.getElementById("discountSummary");
         let basket = "";
         let original = 0;
+        let maximum = 0;
 
         const updateDiscount = () => {
             const value = finalAmount.value;
             const paise = Math.round(Number(value) * 100);
-            const valid = editor.hidden || (/^\d+(?:\.\d{1,2})?$/.test(value) && paise <= original);
-            finalAmount.setCustomValidity(valid ? "" : "Enter an amount between ₹0 and " + formatMoney(original / 100));
+            const valid = editor.hidden || (/^\d+(?:\.\d{1,2})?$/.test(value) && paise <= maximum);
+            finalAmount.setCustomValidity(valid ? "" : "Enter an amount between ₹0 and " + formatMoney(maximum / 100));
             liveTotal.textContent = formatMoney((editor.hidden || !valid ? original : paise) / 100);
             summary.textContent = valid
-                ? "Original " + formatMoney(original / 100) + " · Discount " + formatMoney((original - paise) / 100)
+                ? "Subtotal " + formatMoney(original / 100) + (paise > original ? " · Increase " : " · Discount ") + formatMoney(Math.abs(original - paise) / 100) + " · Max " + formatMoney(maximum / 100)
                 : finalAmount.validationMessage;
             return valid;
         };
@@ -411,11 +424,14 @@
         const syncForm = () => {
             const payload = Array.from(state.items.values()).map(item => ({
                 batchId: item.batchId,
+                unitPrice: item.editedPrice,
                 quantity: item.quantity
             }));
 
             itemsJson.value = JSON.stringify(payload);
 
+            maximum = Array.from(state.items.values()).reduce((sum, item) =>
+                sum + Math.round(Math.round(item.mrp * 100) * Math.round(item.quantity * 100) / 100), 0);
             const total = Array.from(state.items.values()).reduce((sum, item) =>
                 sum + Math.round(Math.round(item.unitPrice * 100) * Math.round(item.quantity * 100) / 100), 0);
             if (basket !== itemsJson.value || original !== total) {
@@ -450,7 +466,8 @@
                         <div class="billing-line-copy">
                             <strong>${escapeHtml(item.productName)}</strong>
                             <span>Batch ${escapeHtml(item.batchNumber)} · Exp ${escapeHtml(item.expiryDate)}</span>
-                            <small>Rate ${formatMoney(item.unitPrice)} · GST ${Number(item.gstRate || 0).toFixed(2)}%</small>
+                            <button class="edit-unit" type="button" data-action="price">Edit price · ${formatMoney(item.unitPrice)}</button>
+                            <small>MRP ${formatMoney(item.mrp)} · GST ${Number(item.gstRate || 0).toFixed(2)}%</small>
                         </div>
                         <button type="button" class="billing-line-remove" data-action="remove" aria-label="Remove item">
                             <svg viewBox="0 0 24 24" aria-hidden="true">
@@ -502,6 +519,7 @@
                 // Start with one unit, or the remaining physical quantity when it is fractional.
                 state.items.set(Number(batch.batchId), {
                     ...batch,
+                    originalPrice: batch.unitPrice,
                     quantity: Math.min(availableQuantity, requestedQuantity)
                 });
             }
@@ -1025,6 +1043,29 @@
             }
         });
 
+        const dialog = document.getElementById("unitEditor");
+        const rate = document.getElementById("newRate");
+        let selectedLine;
+        document.getElementById("cancelRate").onclick = () => dialog.close();
+        document.getElementById("restoreRate").onclick = () => {
+            rate.value = selectedLine.originalPrice.toFixed(2);
+            rate.setCustomValidity("");
+        };
+        rate.oninput = () => rate.setCustomValidity("");
+        dialog.querySelector("form").onsubmit = event => {
+            event.preventDefault();
+            const price = Number(rate.value);
+            if (!/^\d+(?:\.\d{1,2})?$/.test(rate.value) || price > selectedLine.mrp) {
+                rate.setCustomValidity("Enter ₹0 to " + formatMoney(selectedLine.mrp) + " with up to two decimals.");
+                rate.reportValidity();
+                return;
+            }
+            selectedLine.unitPrice = price;
+            selectedLine.editedPrice = price === selectedLine.originalPrice ? undefined : price;
+            dialog.close();
+            renderItems();
+        };
+
         itemList?.addEventListener("click", event => {
             const button = event.target.closest("button[data-action]");
             if (!button) return;
@@ -1037,6 +1078,16 @@
 
             const action = button.dataset.action;
 
+            if (action === "price") {
+                selectedLine = item;
+                document.getElementById("unitProduct").textContent = item.productName + " · " + item.batchNumber;
+                document.getElementById("unitLimit").textContent = "MRP " + formatMoney(item.mrp) + " · Qty " + formatQuantity(item.quantity);
+                rate.value = item.unitPrice.toFixed(2);
+                rate.setCustomValidity("");
+                dialog.showModal();
+                rate.select();
+                return;
+            }
             if (action === "remove") {
                 state.items.delete(batchId);
             } else if (action === "minus") {
